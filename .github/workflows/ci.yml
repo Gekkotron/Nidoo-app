@@ -33,7 +33,7 @@ jobs:
               :core:source:jvmTest
               :core:data:testAndroidHostTest
               :core:connection:testAndroidHostTest
-              :core:alerts:test
+              :core:alerts:testAndroidHostTest
               :core:history:jvmTest
               :core:format:jvmTest
               :core:energy:jvmTest

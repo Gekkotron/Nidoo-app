@@ -11,6 +11,7 @@ dependencies {
     implementation(libs.compose.multiplatform.gradle.plugin)
     implementation(libs.hilt.gradle.plugin)
     implementation(libs.ksp.gradle.plugin)
+    implementation(libs.androidx.room.gradle.plugin)
     implementation(libs.google.services.gradle.plugin)
     implementation(libs.firebase.crashlytics.gradle.plugin)
     implementation(libs.aboutlibraries.gradle.plugin)
