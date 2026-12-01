@@ -5,6 +5,7 @@ import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.SecretStore
 import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.testing.FakeMqttTransport
 import androidx.lifecycle.ViewModel
@@ -57,6 +58,7 @@ class SharedModuleTest {
         single { AppPreferences.create(dir.resolve(AppPreferences.FILE), scope) }
         single { EntitySourceSession(FakeMqttTransport(), scope) }
         factory<EntitySource> { get<EntitySourceSession>().current(null) }
+        single { SetUpAgainHook {} }
     }
 
     @Test

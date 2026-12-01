@@ -1,5 +1,15 @@
 package com.gekkotron.nidoo.shared.di
 
+import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.db.AlertDatabase
+import com.gekkotron.nidoo.alerts.db.alertDatabase
+import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
+import com.gekkotron.nidoo.alerts.media.FrigateAuth
+import com.gekkotron.nidoo.alerts.media.MediaFetcher
+import com.gekkotron.nidoo.alerts.media.MediaSource
+import com.gekkotron.nidoo.alerts.media.currentFrigateConfig
+import com.gekkotron.nidoo.alerts.sync.HistorySync
+import com.gekkotron.nidoo.alerts.sync.HistoryWiring
 import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.connection.DirectConnectionTester
 import com.gekkotron.nidoo.climate.ClimateRepository
@@ -39,6 +49,7 @@ import com.gekkotron.nidoo.feature.voice.SpeechCaptureFactory
 import com.gekkotron.nidoo.feature.voice.VoicePermissions
 import com.gekkotron.nidoo.feature.voice.iosSpeechAvailability
 import com.gekkotron.nidoo.history.HistoryClient
+import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.iosLog
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.ActiveTransport
@@ -147,5 +158,22 @@ fun iosModule(mqttPortFactory: () -> MqttClientPort): Module = module {
     single<ConnectionTester> {
         val profiles: ProfileRepository = get()
         DirectConnectionTester(clientId = { setupClientIdFor(profiles.installId()) }, direct = direct, gatewayApi = gatewayApi)
+    }
+    // Alerts (phase 6C): the history in Application Support, off backups, like the entity cache.
+    single { alertDatabase(nidooCachePath(AlertDatabase.FILE)) }
+    single { AlertRepository(get<AlertDatabase>().alerts()) }
+    // Foreground catch-up: the retained history topic is replayed on each (re)subscription; no push on iOS (spec §3).
+    single { HistorySync(get<ActiveTransport>().messages(), get(), log = { iosLog("NidooHistory", it) }) }
+    single { HistoryWiring(get<ProfileRepository>().state, get<SharedSubscriptions>()::setExtra, get(), get()) }
+    single { DemoAlertSeeder(get<ProfileRepository>().state, get(), scope = get()) }
+    single<MediaSource> {
+        val lan: KtorLanOrGatewayGet = get()
+        val profiles: ProfileRepository = get()
+        MediaFetcher(lan::get, auth = FrigateAuth(config = { currentFrigateConfig(profiles.state) }, post = lan::post))
+    }
+    // "Set up again" forgets the last house's alerts too.
+    single<SetUpAgainHook> {
+        val alerts: AlertRepository = get()
+        SetUpAgainHook { alerts.reset() }
     }
 }

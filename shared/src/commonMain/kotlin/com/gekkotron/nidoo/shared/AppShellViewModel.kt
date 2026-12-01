@@ -9,6 +9,7 @@ import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.designsystem.ThemeChoice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import com.gekkotron.nidoo.transport.Route
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,7 @@ class AppShellViewModel(
     private val profiles: ProfileRepository,
     preferences: AppPreferences,
     private val sources: EntitySourceSession,
+    private val cleanup: SetUpAgainHook,
 ) : ViewModel() {
     val profile: StateFlow<ProfileState> = profiles.state
 
@@ -52,11 +54,19 @@ class AppShellViewModel(
     }
 
     /**
-     * Forgets the profile. The transport closes, the discovery source is dropped (the next profile may be an equal one,
-     * such as the demo again, and must start from an empty house), and the app returns to onboarding.
+     * Forgets the profile. [cleanup] runs first, while the profile is still there (best effort: a failure never keeps the
+     * profile). The transport closes, the discovery source is dropped (the next profile may be an equal one, such as the
+     * demo again, and must start from an empty house), and the app returns to onboarding.
      */
     fun setUpAgain() {
         viewModelScope.launch {
+            try {
+                cleanup.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best effort: the profile is forgotten anyway.
+            }
             profiles.clear()
             sources.reset()
         }

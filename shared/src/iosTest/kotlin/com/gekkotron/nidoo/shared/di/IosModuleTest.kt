@@ -1,5 +1,9 @@
 package com.gekkotron.nidoo.shared.di
 
+import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
+import com.gekkotron.nidoo.alerts.media.MediaSource
+import com.gekkotron.nidoo.alerts.sync.HistoryWiring
 import com.gekkotron.nidoo.climate.ClimateRepository
 import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.connection.EntitySourceSession
@@ -22,6 +26,7 @@ import com.gekkotron.nidoo.feature.settings.rooms.RoomOrderViewModel
 import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.transport.MqttClientPort
 import com.gekkotron.nidoo.transport.MqttPortListener
@@ -59,6 +64,21 @@ class IosModuleTest {
             koin.get<SecurityViewModel>()
             koin.get<AutomationsViewModel>()
             koin.get<MainTabsViewModel>()
+        } finally {
+            app.close()
+        }
+    }
+
+    @Test
+    fun alertsGraphResolves() {
+        val app = koinApplication { modules(iosModule { NoopPort }) }
+        try {
+            val koin = app.koin
+            koin.get<AlertRepository>()
+            koin.get<HistoryWiring>()
+            koin.get<DemoAlertSeeder>()
+            koin.get<MediaSource>()
+            koin.get<SetUpAgainHook>()
         } finally {
             app.close()
         }
