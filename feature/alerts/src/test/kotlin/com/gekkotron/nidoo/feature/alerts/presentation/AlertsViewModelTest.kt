@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,7 +37,7 @@ class AlertsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AlertDatabase::class.java).allowMainThreadQueries().build()
-        repo = AlertRepository(db.alerts()) { now }
+        repo = AlertRepository(db.alerts()) { now.toKotlinInstant() }
     }
 
     @After
@@ -45,7 +46,7 @@ class AlertsViewModelTest {
         db.close()
     }
 
-    private suspend fun seed() = DemoAlerts.all(now).forEach { repo.upsert(it) }
+    private suspend fun seed() = DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
 
     @Test
     fun `all alerts are grouped by day, and the screen is no longer loading`(): Unit = runTest(dispatcher) {

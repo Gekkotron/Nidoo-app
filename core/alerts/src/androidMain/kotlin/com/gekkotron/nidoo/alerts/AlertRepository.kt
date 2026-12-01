@@ -6,10 +6,11 @@ import com.gekkotron.nidoo.alerts.db.toAlert
 import com.gekkotron.nidoo.alerts.db.toEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** The alert history (spec §6.1). Everything the UI and the push service need from Room, as [Alert]. */
-open class AlertRepository(private val dao: AlertDao, private val clock: () -> Instant = Instant::now) {
+open class AlertRepository(private val dao: AlertDao, private val clock: () -> Instant = { Clock.System.now() }) {
     /** Stores or replaces the alert with this id (keeping its first `receivedAt`) and trims to 200 rows. */
     suspend fun upsert(alert: Alert) = dao.upsert(alert.toEntity())
 
@@ -19,7 +20,7 @@ open class AlertRepository(private val dao: AlertDao, private val clock: () -> I
     suspend fun markResolved(id: String) = dao.markResolved(id)
 
     /** "Clear all" on this phone: also stops older history alerts from coming back. */
-    suspend fun clearAll() = dao.clearAll(clock().toEpochMilli())
+    suspend fun clearAll() = dao.clearAll(clock().toEpochMilliseconds())
 
     /** "Set up again": every row and the clear marker. */
     suspend fun reset() = dao.reset()

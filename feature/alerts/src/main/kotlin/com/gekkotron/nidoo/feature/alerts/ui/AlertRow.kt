@@ -26,6 +26,7 @@ import com.gekkotron.nidoo.designsystem.icons.StaticIcon
 import com.gekkotron.nidoo.feature.alerts.R
 import com.gekkotron.nidoo.feature.alerts.presentation.AlertTimes
 import java.time.Instant
+import kotlin.time.toJavaInstant
 
 /** One alert in a list (push alerts spec §7.1): a 56 dp thumbnail or the channel glyph, title, one line of body, the time. */
 @Composable
@@ -51,7 +52,7 @@ fun AlertRow(alert: Alert, now: Instant, onClick: () -> Unit, modifier: Modifier
                 if (body.isNotBlank()) {
                     Text(body, style = NidooTheme.type.label, color = c.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val time = AlertTimes.relative(context, alert.sentAt, now)
+                val time = AlertTimes.relative(context, alert.sentAt.toJavaInstant(), now)
                 Text(
                     if (alert.resolved) "$time · ${stringResource(R.string.alerts_resolved)}" else time,
                     style = NidooTheme.type.label,

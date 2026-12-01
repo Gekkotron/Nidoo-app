@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -81,7 +82,7 @@ class SetUpAgainCleanupTest {
     @Before
     fun setUp() {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AlertDatabase::class.java).allowMainThreadQueries().build()
-        repo = AlertRepository(db.alerts()) { now }
+        repo = AlertRepository(db.alerts()) { now.toKotlinInstant() }
     }
 
     @After
@@ -97,9 +98,9 @@ class SetUpAgainCleanupTest {
 
     @Test
     fun `it unregisters, drops the alerts, the caches, the replies and the notifications`(): Unit = runBlocking {
-        DemoAlerts.all(now).forEach { repo.upsert(it) }
+        DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
         repo.clearAll()
-        DemoAlerts.all(now).forEach { repo.upsert(it) }
+        DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
         val imageCache = newImageCache().also { it.put("http://h/s.jpg", byteArrayOf(1)) }
         val videoDir = tmp.newFolder("v")
         val videos = VideoCache(videoDir, clips).also { cache -> cache.file("a", "http://h/c.mp4").first { it is com.gekkotron.nidoo.alerts.media.VideoState.Ready } }
@@ -115,7 +116,7 @@ class SetUpAgainCleanupTest {
 
     @Test
     fun `the unregister happens first, while the profile is still there to read`(): Unit = runBlocking {
-        repo.upsert(DemoAlerts.all(now)[0])
+        repo.upsert(DemoAlerts.all(now.toKotlinInstant())[0])
         cleanup({ _, _, _ -> events += "publish"; Result.success(Unit) }).run()
         assertTrue(events.indexOf("cancelRegister") < events.indexOf("publish"))
         assertTrue(events.indexOf("publish") < events.indexOf("dismissNotifications"))
@@ -123,16 +124,16 @@ class SetUpAgainCleanupTest {
 
     @Test
     fun `the clear marker is forgotten so a new house starts clean`(): Unit = runBlocking {
-        repo.upsert(DemoAlerts.all(now)[0])
+        repo.upsert(DemoAlerts.all(now.toKotlinInstant())[0])
         repo.clearAll()
         cleanup({ _, _, _ -> Result.success(Unit) }).run()
-        assertTrue(repo.insertIfMissing(DemoAlerts.all(now)[5]))
+        assertTrue(repo.insertIfMissing(DemoAlerts.all(now.toKotlinInstant())[5]))
         assertNotNull(repo.byId("demo-system").first())
     }
 
     @Test
     fun `a failing step never stops the next ones`(): Unit = runBlocking {
-        DemoAlerts.all(now).forEach { repo.upsert(it) }
+        DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
         val throwing = object : FcmTokens {
             override suspend fun token(): String = throw IOException("no")
             override suspend fun delete(): Unit = throw IOException("no")

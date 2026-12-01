@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -41,7 +42,7 @@ class RecentAlertsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AlertDatabase::class.java).allowMainThreadQueries().build()
-        repo = AlertRepository(db.alerts()) { now }
+        repo = AlertRepository(db.alerts()) { now.toKotlinInstant() }
     }
 
     @After
@@ -52,7 +53,7 @@ class RecentAlertsViewModelTest {
 
     @Test
     fun `only alarm, security and camera alerts show, newest first, at most five`(): Unit = runTest(dispatcher) {
-        DemoAlerts.all(now).forEach { repo.upsert(it) }
+        DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
         val vm = RecentAlertsViewModel(repo, status, history)
         backgroundScope.launch { vm.state.collect {} }
         val ui = vm.state.first { it.alerts.isNotEmpty() }

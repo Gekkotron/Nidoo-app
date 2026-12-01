@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.util.UUID
 import kotlin.test.assertEquals
 
@@ -81,7 +82,7 @@ class AlertDetailRouteTest {
             repo.upsert(
                 Alert(
                     "frigate-1", AlertChannel.CAMERA, Severity.WARNING, "Front door", "Person", null, null, "binary_sensor.front_door",
-                    emptyList(), "frigate", false, false, Instant.EPOCH, Instant.EPOCH,
+                    emptyList(), "frigate", false, false, Instant.EPOCH.toKotlinInstant(), Instant.EPOCH.toKotlinInstant(),
                 ),
             )
         }

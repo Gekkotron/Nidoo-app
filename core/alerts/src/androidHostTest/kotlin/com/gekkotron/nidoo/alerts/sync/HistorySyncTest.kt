@@ -20,7 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
-import java.time.Instant
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -35,7 +35,7 @@ class HistorySyncTest {
     private val logged = mutableListOf<String>()
 
     /** "Now" for the clear marker: after every alert below, so a clear covers them all. */
-    private val clearTime = Instant.ofEpochSecond(1_790_001_000)
+    private val clearTime = Instant.fromEpochSeconds(1_790_001_000)
 
     @Before
     fun setUp() {
@@ -54,7 +54,7 @@ class HistorySyncTest {
 
     private fun existing(id: String, sent: Long = 1_790_000_000) = Alert(
         id, AlertChannel.CAMERA, Severity.INFO, "Stored $id", "", null, null, null, emptyList(), null, false, false,
-        Instant.ofEpochSecond(sent), Instant.ofEpochSecond(sent),
+        Instant.fromEpochSeconds(sent), Instant.fromEpochSeconds(sent),
     )
 
     @Test
@@ -109,7 +109,7 @@ class HistorySyncTest {
         assertTrue(repo.all(null).first().isEmpty())
         assertEquals(0, sync.catchUp.value)
         // An alert sent after the clear still arrives.
-        assertEquals(1, sync.handle(payload(entry("a"), entry("fresh", clearTime.epochSecond + 5))))
+        assertEquals(1, sync.handle(payload(entry("a"), entry("fresh", clearTime.epochSeconds + 5))))
         assertEquals(listOf("fresh"), repo.all(null).first().map { it.id })
     }
 

@@ -6,12 +6,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** Turns the two shapes the hub's push service sends (spec §2.4 FCM data, §3.5 history JSON) into [Alert]; null means malformed. */
 object AlertParser {
     /** [data] is the FCM data map: every value a string. Needs `v == "1"` and an `id`; a title unless it is a cancel. */
-    fun fromData(data: Map<String, String>, receivedAt: Instant = Instant.now()): Alert? {
+    fun fromData(data: Map<String, String>, receivedAt: Instant = Clock.System.now()): Alert? {
         if (data["v"] != "1") return null
         val id = data["id"]?.takeIf { it.isNotBlank() } ?: return null
         val cancel = data["cancel"] == "true"
@@ -30,14 +31,14 @@ object AlertParser {
             source = data["source"]?.takeIf { it.isNotBlank() },
             silent = data["silent"] == "true",
             resolved = cancel,
-            sentAt = data["sent_at"]?.toLongOrNull()?.let(Instant::ofEpochSecond) ?: receivedAt,
+            sentAt = data["sent_at"]?.toLongOrNull()?.let { Instant.fromEpochSeconds(it) } ?: receivedAt,
             receivedAt = receivedAt,
             loc = parseLoc(data["loc"]),
         )
     }
 
     /** One entry of `nidoo/push/history`: the same keys with typed values. [Alert.receivedAt] is its `sent_at`. */
-    fun fromHistory(obj: JsonObject, now: Instant = Instant.now()): Alert? {
+    fun fromHistory(obj: JsonObject, now: Instant = Clock.System.now()): Alert? {
         val data = obj.mapNotNull { (key, value) ->
             when (value) {
                 is JsonNull -> null
@@ -45,12 +46,12 @@ object AlertParser {
                 else -> key to value.toString()
             }
         }.toMap()
-        val sent = data["sent_at"]?.toLongOrNull()?.let(Instant::ofEpochSecond) ?: now
+        val sent = data["sent_at"]?.toLongOrNull()?.let { Instant.fromEpochSeconds(it) } ?: now
         return fromData(data, receivedAt = sent)
     }
 
     /** The whole retained history message; null when it is not a JSON array. Bad entries are skipped one by one. */
-    fun parseHistory(payload: String, now: Instant = Instant.now()): List<Alert>? {
+    fun parseHistory(payload: String, now: Instant = Clock.System.now()): List<Alert>? {
         val array = try {
             Json.parseToJsonElement(payload) as? JsonArray
         } catch (e: IllegalArgumentException) {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.toKotlinInstant
 
 /** Fills Room with the six demo alerts each time the demo profile becomes current (push alerts spec §7.6). */
 class DemoAlertSeeder(
@@ -31,7 +32,7 @@ class DemoAlertSeeder(
                 .filter { it }
                 .collect {
                     repository.reset()
-                    DemoAlerts.all(clock()).forEach { alert -> repository.upsert(alert) }
+                    DemoAlerts.all(clock().toKotlinInstant()).forEach { alert -> repository.upsert(alert) }
                 }
         }
     }

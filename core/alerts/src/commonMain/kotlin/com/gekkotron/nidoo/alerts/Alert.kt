@@ -1,6 +1,6 @@
 package com.gekkotron.nidoo.alerts
 
-import java.time.Instant
+import kotlin.time.Instant
 
 /** The seven notification channels (push alerts spec §1); `AlertChannels.channelId` maps the id to the Android channel. */
 enum class AlertChannel(val id: String) {

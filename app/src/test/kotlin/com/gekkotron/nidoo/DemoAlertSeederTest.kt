@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,11 +42,11 @@ class DemoAlertSeederTest {
     @Before
     fun setUp() {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AlertDatabase::class.java).allowMainThreadQueries().build()
-        repo = AlertRepository(db.alerts()) { now }
+        repo = AlertRepository(db.alerts()) { now.toKotlinInstant() }
         // Warm Room's read, write and reset paths: on a cold Robolectric sandbox the first access spends
         // seconds instrumenting classes (CI dump: arch_disk_io in SandboxClassLoader), which ate the wait below.
         runBlocking {
-            repo.upsert(DemoAlerts.all(now)[0])
+            repo.upsert(DemoAlerts.all(now.toKotlinInstant())[0])
             repo.reset()
             ids()
         }
@@ -66,7 +67,7 @@ class DemoAlertSeederTest {
 
     private suspend fun ids() = repo.all(null).first().map { it.id }.sorted()
 
-    private val demoIds = DemoAlerts.all(now).map { it.id }.sorted()
+    private val demoIds = DemoAlerts.all(now.toKotlinInstant()).map { it.id }.sorted()
 
     /** Room writes run on its own executor, in real time: poll on a real dispatcher, not under virtual time. */
     private suspend fun awaitIds(expected: List<String>, step: String) = withContext(Dispatchers.Default) {
@@ -122,7 +123,7 @@ class DemoAlertSeederTest {
         seeder.start()
         seeder.start()
         awaitIds(demoIds, "seed after two starts")
-        repo.upsert(DemoAlerts.all(now)[0].copy(id = "stray"))
+        repo.upsert(DemoAlerts.all(now.toKotlinInstant())[0].copy(id = "stray"))
         states.value = ProfileState.None
         settle() // StateFlow conflates: let the seeder see the house go before the demo comes back
         states.value = demo

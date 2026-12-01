@@ -10,7 +10,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
-import java.time.Instant
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -45,17 +46,17 @@ class AlertRepositoryTest {
     @Test
     fun `recent keeps the requested channels`() = runBlocking {
         repo.upsert(alert("cam", AlertChannel.CAMERA, now))
-        repo.upsert(alert("nrg", AlertChannel.ENERGY, now.plusSeconds(1)))
+        repo.upsert(alert("nrg", AlertChannel.ENERGY, now + 1.seconds))
         assertEquals(listOf("cam"), repo.recent(setOf(AlertChannel.ALARM, AlertChannel.SECURITY, AlertChannel.CAMERA)).first().map { it.id })
     }
 
     @Test
     fun `clearAll uses the clock for its marker`() = runBlocking {
-        repo.upsert(alert("a", sent = now.minusSeconds(60)))
+        repo.upsert(alert("a", sent = now - 60.seconds))
         repo.clearAll()
         assertTrue(repo.all(null).first().isEmpty())
-        assertEquals(false, repo.insertIfMissing(alert("a", sent = now.minusSeconds(60))))
-        assertEquals(true, repo.insertIfMissing(alert("b", sent = now.plusSeconds(1))))
+        assertEquals(false, repo.insertIfMissing(alert("a", sent = now - 60.seconds)))
+        assertEquals(true, repo.insertIfMissing(alert("b", sent = now + 1.seconds)))
     }
 
     @Test

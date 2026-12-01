@@ -21,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
@@ -32,7 +33,7 @@ class AlertsScreenTest {
     val compose = createComposeRule()
 
     private val now = Instant.parse("2026-10-07T12:00:00Z")
-    private val all = AlertsUi(null, groupByDay(DemoAlerts.all(now), ZoneOffset.UTC, LocalDate.of(2026, 10, 7)), loading = false)
+    private val all = AlertsUi(null, groupByDay(DemoAlerts.all(now.toKotlinInstant()), ZoneOffset.UTC, LocalDate.of(2026, 10, 7)), loading = false)
     private val selected = mutableListOf<AlertChannel?>()
     private val opened = mutableListOf<String>()
     private var cleared = 0

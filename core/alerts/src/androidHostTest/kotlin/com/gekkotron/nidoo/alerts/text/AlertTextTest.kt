@@ -10,7 +10,7 @@ import com.gekkotron.nidoo.alerts.Severity
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.Instant
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
@@ -19,7 +19,7 @@ class AlertTextTest {
 
     private fun alert(loc: AlertLoc?, body: String = "Server body") = Alert(
         "a1", AlertChannel.CAMERA, Severity.INFO, "Driveway", body, null, null, null, emptyList(), "frigate",
-        false, false, Instant.EPOCH, Instant.EPOCH, loc,
+        false, false, Instant.fromEpochSeconds(0), Instant.fromEpochSeconds(0), loc,
     )
 
     private fun frigate(vararg args: Pair<String, String>) = alert(AlertLoc("frigate.object", mapOf(*args)))

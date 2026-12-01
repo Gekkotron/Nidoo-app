@@ -1,6 +1,6 @@
 package com.gekkotron.nidoo.alerts
 
-import org.junit.Test
+import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class PushTopicsTest {

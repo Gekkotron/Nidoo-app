@@ -2,8 +2,8 @@ package com.gekkotron.nidoo.alerts
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import org.junit.Test
-import java.time.Instant
+import kotlin.test.Test
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -40,7 +40,7 @@ class AlertParserTest {
         assertTrue(alert.silent)
         assertFalse(alert.resolved)
         assertEquals(listOf(AlertAction("disarm", "Disarm")), alert.actions)
-        assertEquals(Instant.ofEpochSecond(1790000000), alert.sentAt)
+        assertEquals(Instant.fromEpochSeconds(1790000000), alert.sentAt)
         assertEquals(now, alert.receivedAt)
     }
 
@@ -110,7 +110,7 @@ class AlertParserTest {
         assertEquals(Severity.WARNING, alert.severity)
         assertEquals(listOf(AlertAction("silence", "Silence")), alert.actions)
         assertTrue(alert.resolved)
-        assertEquals(Instant.ofEpochSecond(1790000000), alert.sentAt)
+        assertEquals(Instant.fromEpochSeconds(1790000000), alert.sentAt)
         assertEquals(alert.sentAt, alert.receivedAt)
         assertEquals("jeedom", alert.source)
     }
