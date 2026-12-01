@@ -30,6 +30,9 @@ kotlin {
             // Android keeps framework SQLite (no driver set); iOS runs Room on the bundled SQLite.
             implementation(libs.androidx.sqlite.bundled)
         }
+        commonTest.dependencies {
+            implementation(libs.kotlinx.coroutines.test)
+        }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit4)
             implementation(kotlin("test-junit"))

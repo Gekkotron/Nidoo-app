@@ -1,7 +1,7 @@
 package com.gekkotron.nidoo
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.gekkotron.nidoo.alerts.media.AlertImageCache
+import com.gekkotron.nidoo.alerts.media.alertImageCache
 import com.gekkotron.nidoo.alerts.media.AlertMedia
 import com.gekkotron.nidoo.alerts.media.AlertMediaFetcher
 import com.gekkotron.nidoo.alerts.media.AlertMediaKeyer
@@ -24,7 +24,7 @@ class AlertImageLoaderTest {
 
     @Test
     fun `the loader registers the AlertMedia keyer and fetcher and shares the alert disk cache`() {
-        val cache = AlertImageCache.create(context)
+        val cache = alertImageCache(context)
         val loader = alertImageLoader(context, source, cache)
         assertTrue(loader.components.keyers.any { (keyer, type) -> keyer === AlertMediaKeyer && type == AlertMedia::class })
         assertTrue(loader.components.fetcherFactories.any { (factory, type) -> factory is AlertMediaFetcher.Factory && type == AlertMedia::class })

@@ -3,6 +3,7 @@ package com.gekkotron.nidoo.alerts.media
 import com.gekkotron.nidoo.transport.DownloadFailed
 import com.gekkotron.nidoo.transport.DownloadNotAllowed
 import com.gekkotron.nidoo.transport.GatewayDownloader
+import com.gekkotron.nidoo.transport.LanOrGatewayGet
 import com.gekkotron.nidoo.transport.LocalProbe
 import com.gekkotron.nidoo.transport.RawDownload
 import com.gekkotron.nidoo.transport.RawPost
@@ -42,10 +43,12 @@ class MediaFetcherTest {
     fun tearDown() = server.shutdown()
 
     private fun fetcher(local: Boolean?, gateway: GatewayDownloader?, lan: (String) -> Boolean = { true }) = MediaFetcher(
-        routes = { MediaRoute(local?.let { up -> LocalProbe { up } }, gateway) },
-        http = OkHttpClient(),
-        isLanHost = lan,
-        log = { logged += it },
+        LanOrGatewayGet(
+            routes = { MediaRoute(local?.let { up -> LocalProbe { up } }, gateway) },
+            http = OkHttpClient(),
+            isLanHost = lan,
+            log = { logged += it },
+        )::get,
     )
 
     private fun url(path: String = "/snap.jpg") = server.url(path).toString()
@@ -188,10 +191,12 @@ class MediaFetcherTest {
     }
 
     private fun authed(auth: MediaAuth) = MediaFetcher(
-        routes = { MediaRoute(LocalProbe { true }, null) },
-        http = OkHttpClient(),
-        isLanHost = { true },
-        log = { logged += it },
+        LanOrGatewayGet(
+            routes = { MediaRoute(LocalProbe { true }, null) },
+            http = OkHttpClient(),
+            isLanHost = { true },
+            log = { logged += it },
+        )::get,
         auth = auth,
     )
 

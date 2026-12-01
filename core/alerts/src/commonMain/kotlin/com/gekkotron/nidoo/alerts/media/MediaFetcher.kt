@@ -1,14 +1,8 @@
 package com.gekkotron.nidoo.alerts.media
 
-import android.util.Log
-import com.gekkotron.nidoo.data.isLikelyLocalHost
 import com.gekkotron.nidoo.transport.HttpGetResult
 import com.gekkotron.nidoo.transport.HttpRoute
 import com.gekkotron.nidoo.transport.HttpRoutes
-import com.gekkotron.nidoo.transport.LanOrGatewayGet
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import okhttp3.OkHttpClient
 
 class Media(val bytes: ByteArray, val contentType: String?)
 
@@ -36,33 +30,30 @@ interface MediaSource {
     suspend fun bytes(url: String, maxBytes: Long, onProgress: (read: Long, total: Long?) -> Unit = { _, _ -> }): Result<Media>
 }
 
+/** One GET of a media URL; Android passes `LanOrGatewayGet::get`, iOS `KtorLanOrGatewayGet::get`. */
+typealias HttpGet = suspend (url: String, maxBytes: Long, onProgress: (read: Long, total: Long?) -> Unit, headers: Map<String, String>) -> HttpGetResult
+
 /**
  * LAN first (5 s connect, 15 s read), the gateway's raw download otherwise (30 s); spec §6.3. A Frigate URL gets its
  * login cookie from [auth] (Frigate auth spec §4).
  */
 class MediaFetcher(
-    routes: MediaRoutes,
-    http: OkHttpClient,
-    io: CoroutineDispatcher = Dispatchers.IO,
-    isLanHost: (String) -> Boolean = ::isLikelyLocalHost,
-    log: (String) -> Unit = { Log.w(TAG, it) },
+    private val get: HttpGet,
     private val auth: MediaAuth? = null,
 ) : MediaSource {
-    private val get = LanOrGatewayGet(routes, http, isLanHost, log, io)
-
     override suspend fun bytes(url: String, maxBytes: Long, onProgress: (Long, Long?) -> Unit): Result<Media> {
         var headers = when (val a = auth?.headersFor(url) ?: AuthHeaders.None) {
             AuthHeaders.None -> emptyMap()
             is AuthHeaders.Ready -> a.headers
             is AuthHeaders.Failed -> return fail(a.failure)
         }
-        var r = get.get(url, maxBytes, onProgress, headers)
+        var r = get(url, maxBytes, onProgress, headers)
         if (headers.isNotEmpty() && r is HttpGetResult.Response && r.status == 401) {
             when (val again = auth!!.renew(url, headers)) {
                 AuthHeaders.None -> Unit
                 is AuthHeaders.Ready -> {
                     headers = again.headers
-                    r = get.get(url, maxBytes, onProgress, headers)
+                    r = get(url, maxBytes, onProgress, headers)
                 }
                 is AuthHeaders.Failed -> return fail(again.failure)
             }
@@ -83,7 +74,6 @@ class MediaFetcher(
     private fun fail(failure: MediaFailure): Result<Media> = Result.failure(MediaException(failure))
 
     private companion object {
-        const val TAG = "NidooMedia"
         const val TOO_LARGE = "too large"
     }
 }

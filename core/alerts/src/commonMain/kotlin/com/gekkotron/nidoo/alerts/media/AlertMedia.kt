@@ -1,6 +1,5 @@
 package com.gekkotron.nidoo.alerts.media
 
-import android.content.Context
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -10,11 +9,12 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
-import okio.Path.Companion.toOkioPath
+import okio.IOException
 
 /** The Coil request type for alert pictures. Only this type is routed through [MediaFetcher]; raw strings never are (spec §6.3). */
 data class AlertMedia(val url: String)
@@ -31,7 +31,7 @@ class AlertImageCache(val diskCache: DiskCache) {
         try {
             diskCache.fileSystem.write(editor.data) { write(bytes) }
             editor.commit()
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             editor.abort()
         }
     }
@@ -40,14 +40,6 @@ class AlertImageCache(val diskCache: DiskCache) {
 
     fun clear() {
         diskCache.clear()
-    }
-
-    companion object {
-        private const val MAX_BYTES = 64L * 1024 * 1024
-
-        fun create(context: Context): AlertImageCache = AlertImageCache(
-            DiskCache.Builder().directory(context.cacheDir.resolve("alerts/image").toOkioPath()).maxSizeBytes(MAX_BYTES).build(),
-        )
     }
 }
 

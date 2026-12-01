@@ -1,12 +1,16 @@
 package com.gekkotron.nidoo.alerts.media
 
+import com.gekkotron.nidoo.data.ConnectionProfile
 import com.gekkotron.nidoo.data.FrigateConfig
+import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.transport.HttpPostResult
+import io.ktor.http.Url
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Frigate's `frigate_token` cookie for media on the configured Frigate origin (Frigate auth spec §4). The token is
@@ -64,9 +68,18 @@ class FrigateAuth(
 
         /** Same scheme, host and port, default ports filled in. */
         internal fun sameOrigin(base: String, url: String): Boolean {
-            val a = base.toHttpUrlOrNull() ?: return false
-            val b = url.toHttpUrlOrNull() ?: return false
-            return a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
+            val a = httpUrl(base) ?: return false
+            val b = httpUrl(url) ?: return false
+            return a.protocol.name == b.protocol.name && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
+        }
+
+        private fun httpUrl(s: String): Url? {
+            val u = try { Url(s) } catch (e: Exception) { return null }
+            return u.takeIf { (it.protocol.name == "http" || it.protocol.name == "https") && it.host.isNotEmpty() }
         }
     }
 }
+
+/** The Frigate login of the direct profile, once the profile has loaded; null for any other state. */
+suspend fun currentFrigateConfig(states: Flow<ProfileState>): FrigateConfig? =
+    ((states.first { it !is ProfileState.Loading } as? ProfileState.Ready)?.profile as? ConnectionProfile.Direct)?.frigate

@@ -15,13 +15,13 @@ import com.gekkotron.nidoo.alerts.media.MediaFetcher
 import com.gekkotron.nidoo.alerts.media.MediaRoutes
 import com.gekkotron.nidoo.alerts.media.MediaSource
 import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.media.alertImageCache
+import com.gekkotron.nidoo.alerts.media.currentFrigateConfig
 import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.connection.HistoryWiring
 import com.gekkotron.nidoo.connection.ProfileHttpRoutes
 import com.gekkotron.nidoo.connection.SharedSubscriptions
-import com.gekkotron.nidoo.data.ConnectionProfile
 import com.gekkotron.nidoo.data.ProfileRepository
-import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.data.isLikelyLocalHost
 import com.gekkotron.nidoo.transport.ActiveTransport
 import com.gekkotron.nidoo.transport.AthenaGatewayDownloader
@@ -33,7 +33,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -75,14 +74,15 @@ object AlertsModule {
     fun frigateAuth(profiles: ProfileRepository, routes: MediaRoutes, http: OkHttpClient): FrigateAuth {
         val lan = LanOrGatewayGet(routes, http, ::isLikelyLocalHost, log = { Log.w("NidooFrigate", it) })
         return FrigateAuth(
-            config = { ((profiles.state.first { it !is ProfileState.Loading } as? ProfileState.Ready)?.profile as? ConnectionProfile.Direct)?.frigate },
+            config = { currentFrigateConfig(profiles.state) },
             post = lan::post,
         )
     }
 
     @Provides
     @Singleton
-    fun mediaFetcher(routes: MediaRoutes, http: OkHttpClient, auth: FrigateAuth): MediaFetcher = MediaFetcher(routes, http, auth = auth)
+    fun mediaFetcher(routes: MediaRoutes, http: OkHttpClient, auth: FrigateAuth): MediaFetcher =
+        MediaFetcher(LanOrGatewayGet(routes, http, ::isLikelyLocalHost, log = { Log.w("NidooMedia", it) })::get, auth = auth)
 
     @Provides
     @Singleton
@@ -90,7 +90,7 @@ object AlertsModule {
 
     @Provides
     @Singleton
-    fun imageCache(@ApplicationContext context: Context): AlertImageCache = AlertImageCache.create(context)
+    fun imageCache(@ApplicationContext context: Context): AlertImageCache = alertImageCache(context)
 
     @Provides
     @Singleton

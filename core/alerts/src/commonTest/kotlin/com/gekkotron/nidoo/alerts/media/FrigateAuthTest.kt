@@ -5,8 +5,8 @@ import com.gekkotron.nidoo.transport.HttpPostResult
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import org.junit.Test
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -23,7 +23,7 @@ class FrigateAuthTest {
     ) = FrigateAuth(config = { config }, post = { url, json -> posts += url to json; delay(10); answer() })
 
     @Test
-    fun `logs in once and sends the cookie`(): Unit = runBlocking {
+    fun `logs in once and sends the cookie`() = runTest {
         val a = auth()
         assertEquals(AuthHeaders.Ready(mapOf("Cookie" to "frigate_token=t1")), a.headersFor(snap))
         assertEquals(AuthHeaders.Ready(mapOf("Cookie" to "frigate_token=t1")), a.headersFor(snap))
@@ -32,14 +32,14 @@ class FrigateAuthTest {
     }
 
     @Test
-    fun `concurrent fetches share one login`(): Unit = runBlocking {
+    fun `concurrent fetches share one login`() = runTest {
         val a = auth()
         List(5) { async { a.headersFor(snap) } }.awaitAll()
         assertEquals(1, posts.size)
     }
 
     @Test
-    fun `other hosts, ports and schemes get nothing, and default ports match`(): Unit = runBlocking {
+    fun `other hosts - ports and schemes get nothing - and default ports match`() = runTest {
         val a = auth()
         assertEquals(AuthHeaders.None, a.headersFor("http://192.168.1.91:5000/api/events/1/snapshot.jpg"))
         assertEquals(AuthHeaders.None, a.headersFor("http://192.168.1.92:8971/x.jpg"))
@@ -51,7 +51,7 @@ class FrigateAuthTest {
     }
 
     @Test
-    fun `no config or no login means no cookie`(): Unit = runBlocking {
+    fun `no config or no login means no cookie`() = runTest {
         assertEquals(AuthHeaders.None, auth(config = null).headersFor(snap))
         assertEquals(AuthHeaders.None, auth(config = FrigateConfig("http://192.168.1.91:8971")).headersFor(snap))
         assertEquals(AuthHeaders.None, auth(config = FrigateConfig("http://192.168.1.91:8971", "admin", null)).headersFor(snap))
@@ -59,28 +59,28 @@ class FrigateAuthTest {
     }
 
     @Test
-    fun `a refused login is AuthFailed`(): Unit = runBlocking {
+    fun `a refused login is AuthFailed`() = runTest {
         for (status in listOf(400, 401, 403)) {
             assertEquals(AuthHeaders.Failed(MediaFailure.AuthFailed), auth(answer = { HttpPostResult.Response(status, emptyMap()) }).headersFor(snap))
         }
     }
 
     @Test
-    fun `a login answer without the cookie (gateway older than v1_4) is Unavailable, not AuthFailed`(): Unit = runBlocking {
+    fun `a login answer without the cookie - gateway older than v1_4 - is Unavailable - not AuthFailed`() = runTest {
         val r = assertIs<AuthHeaders.Failed>(auth(answer = { HttpPostResult.Response(200, emptyMap()) }).headersFor(snap))
         val failure = assertIs<MediaFailure.Unavailable>(r.failure)
         assertTrue("v1.4" in failure.reason)
     }
 
     @Test
-    fun `rate limit, refused destination and no route map to their failures`(): Unit = runBlocking {
+    fun `rate limit - refused destination and no route map to their failures`() = runTest {
         assertIs<MediaFailure.Unavailable>(assertIs<AuthHeaders.Failed>(auth(answer = { HttpPostResult.Response(429, emptyMap()) }).headersFor(snap)).failure)
         assertEquals(AuthHeaders.Failed(MediaFailure.NotAllowed), auth(answer = { HttpPostResult.NotAllowed }).headersFor(snap))
         assertEquals(AuthHeaders.Failed(MediaFailure.Unavailable("no route")), auth(answer = { HttpPostResult.Unavailable("no route") }).headersFor(snap))
     }
 
     @Test
-    fun `renew logs in again for a rejected token, but not when another caller already did`(): Unit = runBlocking {
+    fun `renew logs in again for a rejected token - but not when another caller already did`() = runTest {
         val a = auth()
         val first = assertIs<AuthHeaders.Ready>(a.headersFor(snap))
         val second = assertIs<AuthHeaders.Ready>(a.renew(snap, first.headers))
@@ -90,7 +90,7 @@ class FrigateAuthTest {
     }
 
     @Test
-    fun `a changed config drops the cached token`(): Unit = runBlocking {
+    fun `a changed config drops the cached token`() = runTest {
         var config = login
         val a = FrigateAuth(config = { config }, post = { url, json -> posts += url to json; HttpPostResult.Response(200, mapOf("set-cookie" to "frigate_token=t${posts.size}")) })
         a.headersFor(snap)
@@ -99,10 +99,34 @@ class FrigateAuthTest {
     }
 
     @Test
-    fun `the token is found among several cookies, joined either way`() {
+    fun `the token is found among several cookies - joined either way`() {
         assertEquals("jwt", FrigateAuth.tokenIn("a=1; Path=/\nfrigate_token=jwt; HttpOnly"))
         assertEquals("jwt", FrigateAuth.tokenIn("a=1; Path=/, frigate_token=jwt; HttpOnly"))
         assertEquals(null, FrigateAuth.tokenIn("a=1"))
         assertEquals(null, FrigateAuth.tokenIn(null))
+    }
+
+    @Test
+    fun `defaultPortsMatchExplicitOnes`() {
+        assertTrue(FrigateAuth.sameOrigin("http://nvr", "http://nvr:80/x"))
+        assertTrue(FrigateAuth.sameOrigin("https://nvr", "https://nvr:443/x"))
+    }
+
+    @Test
+    fun `schemeMustMatch`() {
+        assertFalse(FrigateAuth.sameOrigin("http://nvr:5000", "https://nvr:5000/x"))
+    }
+
+    @Test
+    fun `hostCaseIsIgnored`() {
+        assertTrue(FrigateAuth.sameOrigin("http://NVR:5000", "http://nvr:5000/x"))
+    }
+
+    @Test
+    fun `notAnHttpUrlIsNeverSameOrigin`() {
+        for (bad in listOf("ftp://nvr", "nvr:5000", "http://", "::garbage")) {
+            assertFalse(FrigateAuth.sameOrigin(bad, "http://nvr/x"), bad)
+            assertFalse(FrigateAuth.sameOrigin("http://nvr", bad), bad)
+        }
     }
 }
