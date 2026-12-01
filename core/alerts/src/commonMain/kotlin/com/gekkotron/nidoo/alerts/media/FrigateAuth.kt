@@ -4,7 +4,9 @@ import com.gekkotron.nidoo.data.ConnectionProfile
 import com.gekkotron.nidoo.data.FrigateConfig
 import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.transport.HttpPostResult
+import io.ktor.http.URLBuilder
 import io.ktor.http.Url
+import io.ktor.http.takeFrom
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -73,9 +75,14 @@ class FrigateAuth(
             return a.protocol.name == b.protocol.name && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
         }
 
+        private val HTTP_SCHEME = Regex("^https?://", RegexOption.IGNORE_CASE)
+
+        /** `build()` fills an empty host with `localhost`, so a hostless string is refused before it. */
         private fun httpUrl(s: String): Url? {
-            val u = try { Url(s) } catch (e: Exception) { return null }
-            return u.takeIf { (it.protocol.name == "http" || it.protocol.name == "https") && it.host.isNotEmpty() }
+            if (!HTTP_SCHEME.containsMatchIn(s)) return null
+            val builder = try { URLBuilder().takeFrom(s) } catch (e: Exception) { return null }
+            if (builder.host.isEmpty()) return null
+            return try { builder.build() } catch (e: Exception) { null }
         }
     }
 }

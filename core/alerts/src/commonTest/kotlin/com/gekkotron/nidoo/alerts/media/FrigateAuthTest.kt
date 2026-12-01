@@ -135,4 +135,13 @@ class FrigateAuthTest {
         assertFalse(FrigateAuth.sameOrigin("http://nvr", "http://nvr@evil/x"))
         assertFalse(FrigateAuth.sameOrigin("http://nvr", "http://evil\\@nvr/x"))
     }
+
+    @Test
+    fun `hostlessUrlsAreRejectedEvenAgainstLocalhost`() {
+        for (bad in listOf("/x", "http://", "nvr/x")) {
+            assertFalse(FrigateAuth.sameOrigin("http://localhost", bad), bad)
+        }
+        assertFalse(FrigateAuth.sameOrigin("http://", "http://localhost/x"))
+        assertTrue(FrigateAuth.sameOrigin("http://localhost:5000", "http://localhost:5000/x"))
+    }
 }

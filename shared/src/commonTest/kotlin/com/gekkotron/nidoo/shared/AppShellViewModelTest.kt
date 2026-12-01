@@ -125,10 +125,14 @@ class AppShellViewModelTest {
         shellTest(cleanup) { s ->
             s.profiles.save(ConnectionProfile.Demo)
             s.profiles.state.first { it is ProfileState.Ready }
+            s.session.current(ConnectionProfile.Demo)
             s.vm.setUpAgain()
             runCurrent()
             assertEquals(ProfileState.None, s.profiles.state.first { it !is ProfileState.Ready })
             assertEquals(ConnectionProfile.Demo, assertIs<ProfileState.Ready>(cleanup.seen.single()).profile)
+            // reset() still runs after the failing hook: wait for it in real time.
+            withContext(Dispatchers.Default) { withTimeout(5.seconds) { while (s.session.peek() != null) delay(10) } }
+            assertNull(s.session.peek())
         }
     }
 

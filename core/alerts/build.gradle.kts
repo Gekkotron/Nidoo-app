@@ -21,7 +21,7 @@ kotlin {
             api(libs.coil.core)
             // LocalProbe, GatewayDownloader and (through the gateway SDK) OkHttp.
             api(project(":core:transport"))
-            implementation(project(":core:data")) // isLikelyLocalHost
+            api(project(":core:data")) // ProfileState and FrigateConfig are in public signatures; also isLikelyLocalHost
             // AlertDatabase extends RoomDatabase: every module that builds it must see the supertype.
             api(libs.androidx.room.runtime)
             implementation(libs.atomicfu)
