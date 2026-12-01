@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import com.gekkotron.nidoo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
+import com.gekkotron.nidoo.alerts.db.alertDatabase
 import com.gekkotron.nidoo.alerts.media.AlertImageCache
 import com.gekkotron.nidoo.alerts.media.AlertMediaFetcher
 import com.gekkotron.nidoo.alerts.media.AlertMediaKeyer
@@ -41,7 +42,7 @@ import javax.inject.Singleton
 object AlertsModule {
     @Provides
     @Singleton
-    fun database(@ApplicationContext context: Context): AlertDatabase = AlertDatabase.create(context)
+    fun database(@ApplicationContext context: Context): AlertDatabase = alertDatabase(context)
 
     @Provides
     @Singleton

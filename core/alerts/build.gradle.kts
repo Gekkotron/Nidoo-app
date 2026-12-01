@@ -5,6 +5,10 @@ plugins {
 }
 
 kotlin {
+    // AlertDatabaseConstructor is an expect object; Room's KSP writes each actual.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     android {
         namespace = "com.gekkotron.nidoo.alerts"
         // The alert strings (res/values*/strings.xml) are Android resources.
@@ -21,6 +25,10 @@ kotlin {
             // AlertDatabase extends RoomDatabase: every module that builds it must see the supertype.
             api(libs.androidx.room.runtime)
             implementation(libs.atomicfu)
+        }
+        iosMain.dependencies {
+            // Android keeps framework SQLite (no driver set); iOS runs Room on the bundled SQLite.
+            implementation(libs.androidx.sqlite.bundled)
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit4)

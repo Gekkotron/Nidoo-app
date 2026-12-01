@@ -133,6 +133,8 @@ hilt-android-testing = { module = "com.google.dagger:hilt-android-testing", vers
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+# iOS only: the SQLite Room runs on there. The androidx.sqlite version room-runtime 2.8.5 resolves to.
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version = "2.6.2" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 turbine = { module = "app.cash.turbine:turbine", version = "1.1.0" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
