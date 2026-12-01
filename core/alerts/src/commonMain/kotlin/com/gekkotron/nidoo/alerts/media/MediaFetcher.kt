@@ -34,8 +34,8 @@ interface MediaSource {
 typealias HttpGet = suspend (url: String, maxBytes: Long, onProgress: (read: Long, total: Long?) -> Unit, headers: Map<String, String>) -> HttpGetResult
 
 /**
- * LAN first (5 s connect, 15 s read), the gateway's raw download otherwise (30 s); spec §6.3. A Frigate URL gets its
- * login cookie from [auth] (Frigate auth spec §4).
+ * Fetches media through the injected [get]; routing (LAN first, else the gateway) and timeouts belong to it (spec §6.3).
+ * A Frigate URL gets its login cookie from [auth] (Frigate auth spec §4).
  */
 class MediaFetcher(
     private val get: HttpGet,

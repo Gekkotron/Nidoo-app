@@ -129,4 +129,10 @@ class FrigateAuthTest {
             assertFalse(FrigateAuth.sameOrigin("http://nvr", bad), bad)
         }
     }
+
+    @Test
+    fun `userinfoAndBackslashNeverMatch`() {
+        assertFalse(FrigateAuth.sameOrigin("http://nvr", "http://nvr@evil/x"))
+        assertFalse(FrigateAuth.sameOrigin("http://nvr", "http://evil\\@nvr/x"))
+    }
 }
