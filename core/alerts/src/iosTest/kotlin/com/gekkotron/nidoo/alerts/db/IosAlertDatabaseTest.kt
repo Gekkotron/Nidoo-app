@@ -3,6 +3,8 @@ package com.gekkotron.nidoo.alerts.db
 import com.gekkotron.nidoo.alerts.AlertChannel
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.demo.DemoAlerts
+import com.gekkotron.nidoo.alerts.sync.HistorySync
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
@@ -76,6 +78,20 @@ class IosAlertDatabaseTest {
             listOf("demo-security", "demo-camera"),
             repo.recent(setOf(AlertChannel.SECURITY, AlertChannel.CAMERA), 5).first().map { it.id },
         )
+    }
+
+    @Test
+    fun retainedHistoryIsStoredOnIos() = withDatabase { db ->
+        val repo = AlertRepository(db.alerts())
+        val sync = HistorySync(emptyFlow(), repo)
+        val history = """[
+            {"v":1,"id":"h1","channel":"camera","severity":"info","title":"One","body":"","silent":false,"sent_at":1790000000},
+            {"v":1,"id":"h2","channel":"camera","severity":"info","title":"Two","body":"","silent":false,"sent_at":1790000001}
+        ]"""
+        assertEquals(2, sync.handle(history, retained = true))
+        assertEquals(setOf("h1", "h2"), repo.all(null).first().map { it.id }.toSet())
+        assertEquals(2, sync.catchUp.value)
+        assertEquals(0, sync.handle(history, retained = true))
     }
 
     @Test

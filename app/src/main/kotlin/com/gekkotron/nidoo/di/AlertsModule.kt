@@ -3,8 +3,8 @@ package com.gekkotron.nidoo.di
 import android.content.Context
 import android.util.Log
 import coil3.ImageLoader
-import com.gekkotron.nidoo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.db.alertDatabase
 import com.gekkotron.nidoo.alerts.media.AlertImageCache
@@ -18,7 +18,7 @@ import com.gekkotron.nidoo.alerts.media.VideoCache
 import com.gekkotron.nidoo.alerts.media.alertImageCache
 import com.gekkotron.nidoo.alerts.media.currentFrigateConfig
 import com.gekkotron.nidoo.alerts.sync.HistorySync
-import com.gekkotron.nidoo.connection.HistoryWiring
+import com.gekkotron.nidoo.alerts.sync.HistoryWiring
 import com.gekkotron.nidoo.connection.ProfileHttpRoutes
 import com.gekkotron.nidoo.connection.SharedSubscriptions
 import com.gekkotron.nidoo.data.ProfileRepository
@@ -54,7 +54,7 @@ object AlertsModule {
 
     @Provides
     @Singleton
-    fun historySync(active: ActiveTransport, repository: AlertRepository): HistorySync = HistorySync(active.messages(), repository)
+    fun historySync(active: ActiveTransport, repository: AlertRepository): HistorySync = HistorySync(active.messages(), repository, log = { Log.w("NidooHistory", it) })
 
     @Provides
     @Singleton
@@ -63,7 +63,7 @@ object AlertsModule {
         shared: SharedSubscriptions,
         sync: HistorySync,
         @ApplicationScope scope: CoroutineScope,
-    ): HistoryWiring = HistoryWiring(profiles.state, shared, sync, scope)
+    ): HistoryWiring = HistoryWiring(profiles.state, shared::setExtra, sync, scope)
 
     @Provides
     @Singleton

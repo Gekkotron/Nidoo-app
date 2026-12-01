@@ -1,6 +1,5 @@
 package com.gekkotron.nidoo.alerts.sync
 
-import android.util.Log
 import com.gekkotron.nidoo.alerts.AlertParser
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.PushTopics
@@ -21,7 +20,7 @@ import kotlinx.coroutines.launch
 class HistorySync(
     private val messages: Flow<MqttMessage>,
     private val repository: AlertRepository,
-    private val log: (String) -> Unit = { Log.w(TAG, it) },
+    private val log: (String) -> Unit = {},
 ) {
     private val _catchUp = MutableStateFlow(0)
 
@@ -41,7 +40,7 @@ class HistorySync(
                 throw e
             } catch (e: Exception) {
                 // A Room failure on one message must not end the collector; only the class is logged.
-                log("history sync failed: ${e.javaClass.simpleName}")
+                log("history sync failed: ${e::class.simpleName}")
             }
         }
     }
@@ -65,9 +64,5 @@ class HistorySync(
         if (!retained) return 0
         if (added > 0) _catchUp.update { it + added }
         return added
-    }
-
-    private companion object {
-        const val TAG = "NidooHistory"
     }
 }

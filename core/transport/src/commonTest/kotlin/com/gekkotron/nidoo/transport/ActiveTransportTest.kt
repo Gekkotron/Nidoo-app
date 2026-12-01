@@ -151,6 +151,20 @@ class ActiveTransportTest {
     }
 
     @Test
+    fun foregroundRestartReplaysTheSubscriptions() = runTest {
+        val t = active(flowOf(TransportSpec.Demo))
+        runCurrent()
+        t.setSubscriptions(setOf("nidoo/push/history"))
+        runCurrent()
+        t.setForeground(false)
+        advanceTimeBy(31.seconds)
+        runCurrent()
+        t.setForeground(true)
+        runCurrent()
+        assertEquals(setOf("nidoo/push/history"), created[1].fake.subscriptions)
+    }
+
+    @Test
     fun `returning within the grace period keeps the transport`() = runTest {
         active(flowOf(TransportSpec.Demo)).also { runCurrent() }.apply {
             setForeground(false)

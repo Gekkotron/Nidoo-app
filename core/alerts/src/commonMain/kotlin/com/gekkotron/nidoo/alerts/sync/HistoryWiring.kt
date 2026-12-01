@@ -1,9 +1,9 @@
-package com.gekkotron.nidoo.connection
+package com.gekkotron.nidoo.alerts.sync
 
 import com.gekkotron.nidoo.alerts.PushTopics
-import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.data.ConnectionProfile
 import com.gekkotron.nidoo.data.ProfileState
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,12 +16,16 @@ internal fun historyFilters(state: ProfileState): Set<String> =
 
 class HistoryWiring(
     private val states: Flow<ProfileState>,
-    private val subscriptions: SharedSubscriptions,
+    private val setExtra: suspend (Set<String>) -> Unit,
     private val sync: HistorySync,
     private val scope: CoroutineScope,
 ) {
+    private val started = atomic(false)
+
+    /** Idempotent: only the first call wires anything. */
     fun start() {
+        if (!started.compareAndSet(false, true)) return
         sync.start(scope)
-        scope.launch { states.map(::historyFilters).distinctUntilChanged().collect { subscriptions.setExtra(it) } }
+        scope.launch { states.map(::historyFilters).distinctUntilChanged().collect { setExtra(it) } }
     }
 }
