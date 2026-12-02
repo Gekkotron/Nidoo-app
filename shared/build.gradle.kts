@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 plugins {
     id("nidoo.kmp.library")
     id("nidoo.kmp.compose")
+    // By hand: the nidoo.serialization convention adds to an `api` configuration, which a KMP module doesn't have.
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 

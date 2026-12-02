@@ -28,6 +28,7 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertSame
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SharedModuleTest {
@@ -68,6 +69,7 @@ class SharedModuleTest {
     fun sharedModuleResolvesItsViewModels() {
         val app = koinApplication { modules(platform, sharedModule) }.also { koinApp = it }
         viewModels += app.koin.get<AppShellViewModel>()
-        app.koin.get<PendingLinks>()
+        // MainActivity opens links on the instance the shell's ViewModel reads.
+        assertSame(app.koin.get<PendingLinks>(), app.koin.get<PendingLinks>())
     }
 }

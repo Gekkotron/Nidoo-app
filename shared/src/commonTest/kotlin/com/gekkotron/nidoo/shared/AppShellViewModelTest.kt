@@ -32,6 +32,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import okio.FileSystem
 import okio.Path
 import kotlin.random.Random
@@ -81,14 +82,16 @@ class AppShellViewModelTest {
         }
     }
 
-    private fun TestScope.shell(cleanup: RecordingHook = RecordingHook()): Shell {
+    private fun TestScope.shell(
+        cleanup: RecordingHook = RecordingHook(),
+        step: NotificationStepHook = NotificationStepHook { stepRuns.update { it + 1 } },
+    ): Shell {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val profiles = ProfileRepository.create(dir.resolve(ProfileRepository.FILE), XorSecrets, backgroundScope)
         val preferences = AppPreferences.create(dir.resolve(AppPreferences.FILE), backgroundScope)
         val session = EntitySourceSession(FakeMqttTransport(), backgroundScope)
         cleanup.profiles = profiles
         val links = PendingLinks()
-        val step = NotificationStepHook { stepRuns.update { it + 1 } }
         val store = ViewModelStore()
         val vm = ViewModelProvider.create(store, viewModelFactory { initializer { AppShellViewModel(profiles, preferences, session, cleanup.hook, links, step) } })[AppShellViewModel::class]
         return Shell(profiles, preferences, session, links, vm, store)
@@ -171,6 +174,22 @@ class AppShellViewModelTest {
         s.vm.finishNotifications()
         s.profiles.state.first { it is ProfileState.Ready && !it.notificationsPending }
         // The hook runs in the finally after the write, which resumes from DataStore's IO thread: wait for it in real time.
+        withContext(Dispatchers.Default) { withTimeout(5.seconds) { stepRuns.first { it > 0 } } }
+        assertEquals(1, stepRuns.value)
+    }
+
+    /** Push registration must not be lost because the shell went away mid-write (Android's old registrar call couldn't be cancelled). */
+    @Test
+    fun clearingTheShellMidWriteStillRunsTheStepHook() = runTest {
+        // The hook suspends before it counts, so it only counts if it runs outside the cancelled scope.
+        val s = shell(step = NotificationStepHook {
+            yield()
+            stepRuns.update { it + 1 }
+        })
+        s.profiles.save(ConnectionProfile.Direct(LocalBroker("broker.local")))
+        s.profiles.state.first { it is ProfileState.Ready && it.notificationsPending }
+        s.vm.finishNotifications()
+        s.store.clear() // the write is still on DataStore's IO thread
         withContext(Dispatchers.Default) { withTimeout(5.seconds) { stepRuns.first { it > 0 } } }
         assertEquals(1, stepRuns.value)
     }

@@ -26,8 +26,10 @@ import org.koin.compose.viewmodel.koinViewModel
  * The app (spec §7.6): onboarding until a profile is saved, then the Rooms step for a new setup, then the platform's
  * notification step if it has one, then Home and the tabs. [platform] adds what one platform has and the other lacks.
  */
+private val DefaultShellPlatform = ShellPlatform()
+
 @Composable
-fun NidooApp(platform: ShellPlatform = ShellPlatform(), shell: AppShellViewModel = koinViewModel()) {
+fun NidooApp(platform: ShellPlatform = DefaultShellPlatform, shell: AppShellViewModel = koinViewModel()) {
     val theme by shell.theme.collectAsStateWithLifecycle()
     val profile by shell.profile.collectAsStateWithLifecycle()
     // The bar icons follow the chosen theme, not the system one.

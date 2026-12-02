@@ -10,6 +10,7 @@ import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.designsystem.ThemeChoice
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import com.gekkotron.nidoo.transport.Route
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The shell's root state: the saved profile picks the screen, the stored theme styles it, a tapped notification or widget
@@ -62,7 +64,8 @@ class AppShellViewModel(
             try {
                 profiles.finishNotifications()
             } finally {
-                notificationStep.run() // a failed write must not skip the hook (Android registers for push)
+                // A failed write must not skip the hook (Android registers for push), and neither must a cleared ViewModel.
+                withContext(NonCancellable) { notificationStep.run() }
             }
         }
     }
