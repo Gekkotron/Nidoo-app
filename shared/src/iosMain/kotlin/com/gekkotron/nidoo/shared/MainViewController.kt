@@ -39,7 +39,7 @@ fun MainViewController(mqttPortFactory: () -> MqttClientPort): UIViewController 
                 history.start()
                 demo.start()
             }
-            // One Coil loader from the graph: alert pictures (cached on disk) and Home's media covers.
+            // The graph's one Coil loader: alert pictures and Home's media covers, on the alert disk cache.
             val loader = koinInject<ImageLoader>()
             setSingletonImageLoaderFactory { loader }
             NidooApp()

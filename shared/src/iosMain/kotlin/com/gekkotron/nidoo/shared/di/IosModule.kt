@@ -2,7 +2,6 @@ package com.gekkotron.nidoo.shared.di
 
 import coil3.ImageLoader
 import coil3.PlatformContext
-import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.AlertsCleanup
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
@@ -185,11 +184,10 @@ fun iosModule(mqttPortFactory: () -> MqttClientPort): Module = module {
     // Alert pictures and clips next to the entity cache (off backups), in the same subdirectories as Android's cacheDir.
     single { alertImageCache(nidooCachePath("alerts/image")) }
     single { VideoCache(nidooCachePath("alerts/video"), get()) }
-    // The app's Coil loader: alert pictures through the media fetcher, and Home's media covers (plain URLs) over Ktor.
-    single<ImageLoader> {
-        val alerts = alertImageLoader(PlatformContext.INSTANCE, get(), get())
-        alerts.newBuilder().components(alerts.components.newBuilder().add(KtorNetworkFetcherFactory()).build()).build()
-    }
+    // The app's one Coil loader, as on Android: an AlertMedia goes through the alert fetcher, and a plain http(s) URL
+    // (Home's media covers) through the Ktor fetcher Coil registers itself on iOS (coil-network-ktor3, iosMain).
+    // Covers share the alert disk cache, so "Set up again" clears them too; they download again.
+    single<ImageLoader> { alertImageLoader(PlatformContext.INSTANCE, get(), get()) }
     single { AlertsCleanup(get(), get(), get()) }
     // An action button publishes its reply to the hub directly (no push service on iOS); the attempts run in the app scope.
     single<AlertReplies> {

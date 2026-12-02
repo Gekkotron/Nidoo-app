@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -513,11 +514,15 @@ class NidooAppTest {
     @Test
     fun aRowOpensTheDetailSheet() {
         demoSecurityWithAlerts()
-        val titles = compose.onAllNodesWithText("Front door opened").fetchSemanticsNodes().size
-        val securities = compose.onAllNodesWithText("Security").fetchSemanticsNodes().size
+        val title = hasText("Front door opened") and hasAnyAncestor(bottomSheet)
+        val chip = hasText("Security") and hasAnyAncestor(bottomSheet)
+        compose.onNode(title).assertDoesNotExist()
         compose.onNodeWithTag("alert-demo-security").performClick()
-        // The sheet repeats the row's title and adds the channel chip.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Front door opened").fetchSemanticsNodes().size > titles }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Security").fetchSemanticsNodes().size > securities }
+        // Inside the sheet: the alert's title and its channel chip.
+        compose.waitUntil(5_000) { compose.onAllNodes(title).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(chip).assertExists()
     }
+
+    /** Material's modal bottom sheet names its pane; nothing else on these screens does. */
+    private val bottomSheet = SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)
 }

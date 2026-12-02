@@ -12,6 +12,9 @@ import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.connection.EntitySourceSession
 import com.gekkotron.nidoo.dashboards.DashboardsRepository
 import com.gekkotron.nidoo.feature.alerts.di.alertsModule
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertDetailViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertsViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.RecentAlertsViewModel
 import com.gekkotron.nidoo.feature.alerts.presentation.NotificationPermission
 import com.gekkotron.nidoo.feature.energy.di.energyModule
 import com.gekkotron.nidoo.feature.energy.presentation.EnergyViewModel
@@ -69,6 +72,9 @@ class IosModuleTest {
             koin.get<SecurityViewModel>()
             koin.get<AutomationsViewModel>()
             koin.get<MainTabsViewModel>()
+            koin.get<AlertsViewModel>()
+            koin.get<RecentAlertsViewModel>()
+            koin.get<AlertDetailViewModel>()
         } finally {
             app.close()
         }

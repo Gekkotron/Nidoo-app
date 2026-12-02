@@ -52,7 +52,7 @@ kotlin {
             implementation(libs.cmp.lifecycle.runtime.compose)
         }
         iosMain.dependencies {
-            implementation(libs.coil.network.ktor3) // Home's media covers over Ktor
+            implementation(libs.coil.network.ktor3) // registers Coil's Ktor fetcher on iOS: Home's media covers
             implementation(libs.coil.compose) // setSingletonImageLoaderFactory in MainViewController
             implementation(libs.ktor.client.darwin)
         }
