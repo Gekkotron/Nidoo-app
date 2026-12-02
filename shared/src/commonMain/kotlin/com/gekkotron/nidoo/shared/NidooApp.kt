@@ -32,12 +32,17 @@ import com.gekkotron.nidoo.data.ProfileState
 import com.gekkotron.nidoo.designsystem.NidooBackground
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.ThemeChoice
+import com.gekkotron.nidoo.feature.alerts.ui.AlertsRoute
+import com.gekkotron.nidoo.feature.alerts.ui.DeviceSheet
+import com.gekkotron.nidoo.feature.alerts.ui.RecentAlertsEffects
+import com.gekkotron.nidoo.feature.alerts.ui.RecentAlertsRoute
 import com.gekkotron.nidoo.feature.automations.ui.AutomationsRoute
 import com.gekkotron.nidoo.feature.energy.ui.EnergyRoute
 import com.gekkotron.nidoo.feature.history.HistoryTarget
 import com.gekkotron.nidoo.feature.history.ui.HistoryRoute
 import com.gekkotron.nidoo.feature.home.rooms.RoomsRoute
 import com.gekkotron.nidoo.feature.home.ui.CustomizeEntitySheet
+import com.gekkotron.nidoo.feature.home.ui.EntityControlSheet
 import com.gekkotron.nidoo.feature.home.ui.HomeRoute
 import com.gekkotron.nidoo.feature.security.ui.SecurityRoute
 import com.gekkotron.nidoo.feature.onboarding.ui.OnboardingRoute
@@ -95,6 +100,16 @@ private fun Screens(shell: AppShellViewModel, root: NavKey, profile: ProfileStat
         push(backStack, SettingsKey)
         push(backStack, SettingsPageKey(SettingsPage.CONNECTION))
     }
+    // An alert's "Open device": Home's control sheet. Its history link closes the alert first, then opens History.
+    val deviceSheet: DeviceSheet = { id, dismiss, leave, saveFailed ->
+        EntityControlSheet(
+            id, dismiss, onSaveFailed = saveFailed,
+            onOpenHistory = {
+                leave()
+                push(backStack, HistoryKey(HistoryTarget.Entity(it).encode()))
+            },
+        )
+    }
     // The bar owns the bottom inset on the main tabs; their own Scaffolds then only pad top and sides.
     val tabInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     Box(Modifier.fillMaxSize()) {
@@ -150,10 +165,11 @@ private fun Screens(shell: AppShellViewModel, root: NavKey, profile: ProfileStat
                     )
                 }
                 entry<SecurityKey> {
-                    // No recent-alerts section on iOS yet (Phase 6): alertsSection and alertsEffects stay null.
                     SecurityRoute(
                         windowInsets = tabInsets,
                         customizeSheet = { id, onDismiss, onSaveFailed -> CustomizeEntitySheet(id, onDismiss, onSaveFailed) },
+                        alertsSection = { RecentAlertsRoute(onOpenAll = { push(backStack, AlertsKey) }, deviceSheet = deviceSheet) },
+                        alertsEffects = { RecentAlertsEffects(it) },
                         onOpenHistory = { push(backStack, HistoryKey(HistoryTarget.Entity(it).encode())) },
                         onOpenConnectionSettings = openConnectionSettings,
                         route = route,
@@ -161,6 +177,9 @@ private fun Screens(shell: AppShellViewModel, root: NavKey, profile: ProfileStat
                     )
                 }
                 entry<AutomationsKey> { AutomationsRoute(windowInsets = tabInsets) }
+                entry<AlertsKey> {
+                    AlertsRoute(onBack = { pop(backStack, AlertsKey) }, windowInsets = ScaffoldDefaults.contentWindowInsets, deviceSheet = deviceSheet)
+                }
                 entry<HistoryKey> { key ->
                     val target = HistoryTarget.decode(key.target)
                     if (target == null) LaunchedEffect(key) { pop(backStack, key) }

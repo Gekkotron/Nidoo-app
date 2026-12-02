@@ -1,13 +1,21 @@
 package com.gekkotron.nidoo.shared.di
 
+import coil3.ImageLoader
+import coil3.PlatformContext
 import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.AlertsCleanup
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.db.alertDatabase
 import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.media.FrigateAuth
 import com.gekkotron.nidoo.alerts.media.MediaFetcher
 import com.gekkotron.nidoo.alerts.media.MediaSource
+import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.media.alertImageCache
+import com.gekkotron.nidoo.alerts.media.alertImageLoader
 import com.gekkotron.nidoo.alerts.media.currentFrigateConfig
+import com.gekkotron.nidoo.alerts.reply.AlertReplies
+import com.gekkotron.nidoo.alerts.reply.DirectAlertReplies
 import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.alerts.sync.HistoryWiring
 import com.gekkotron.nidoo.connection.ConnectionTester
@@ -38,6 +46,8 @@ import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.flows.HttpFlowsClient
 import com.gekkotron.nidoo.assist.AssistClient
 import com.gekkotron.nidoo.assist.HttpAssistClient
+import com.gekkotron.nidoo.feature.alerts.presentation.NoNotificationPermission
+import com.gekkotron.nidoo.feature.alerts.presentation.NotificationPermission
 import com.gekkotron.nidoo.feature.settings.presentation.PlatformSettings
 import com.gekkotron.nidoo.feature.settings.presentation.VoicePlatformSettings
 import com.gekkotron.nidoo.feature.voice.AudioPlayer
@@ -171,9 +181,30 @@ fun iosModule(mqttPortFactory: () -> MqttClientPort): Module = module {
         val profiles: ProfileRepository = get()
         MediaFetcher(lan::get, auth = FrigateAuth(config = { currentFrigateConfig(profiles.state) }, post = lan::post))
     }
-    // "Set up again" forgets the last house's alerts too.
+    // Alert pictures and clips next to the entity cache (off backups), in the same subdirectories as Android's cacheDir.
+    single { alertImageCache(nidooCachePath("alerts/image")) }
+    single { VideoCache(nidooCachePath("alerts/video"), get()) }
+    // The app's one Coil loader, as on Android: an AlertMedia goes through the alert fetcher, and a plain http(s) URL
+    // (Home's media covers) through the Ktor fetcher Coil registers itself on iOS (coil-network-ktor3, iosMain).
+    // Covers share the alert disk cache, so "Set up again" clears them too; they download again.
+    single<ImageLoader> { alertImageLoader(PlatformContext.INSTANCE, get(), get()) }
+    single { AlertsCleanup(get(), get(), get()) }
+    // An action button publishes its reply to the hub directly (no push service on iOS); the attempts run in the app scope.
+    single<AlertReplies> {
+        val transport: ActiveTransport = get()
+        val profiles: ProfileRepository = get()
+        DirectAlertReplies(
+            publish = { topic, payload -> transport.publish(topic, payload, qos = 1, retain = false) },
+            states = profiles.state,
+            installId = profiles::installId,
+            scope = get(),
+        )
+    }
+    // No push on iOS (spec §3): no "notifications are off" banner.
+    single<NotificationPermission> { NoNotificationPermission }
+    // "Set up again" forgets the last house's alerts too: the history behind the sync's gate, then the pictures and clips.
     single<SetUpAgainHook> {
-        val alerts: AlertRepository = get()
-        SetUpAgainHook { alerts.reset() }
+        val cleanup: AlertsCleanup = get()
+        SetUpAgainHook { cleanup.run() }
     }
 }

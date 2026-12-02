@@ -40,6 +40,7 @@ kotlin {
             implementation(project(":core:dashboards"))
             implementation(project(":core:climate"))
             implementation(project(":core:alerts"))
+            implementation(project(":feature:alerts"))
             implementation(libs.cmp.navigation3.ui)
             implementation(libs.cmp.lifecycle.viewmodel.navigation3)
             implementation(project(":core:designsystem"))
@@ -51,7 +52,8 @@ kotlin {
             implementation(libs.cmp.lifecycle.runtime.compose)
         }
         iosMain.dependencies {
-            implementation(libs.coil.network.ktor3) // Home's media covers over Ktor
+            implementation(libs.coil.network.ktor3) // registers Coil's Ktor fetcher on iOS: Home's media covers
+            implementation(libs.coil.compose) // setSingletonImageLoaderFactory in MainViewController
             implementation(libs.ktor.client.darwin)
         }
         // Compose UI tests of the iOS runtime (run in CI only).

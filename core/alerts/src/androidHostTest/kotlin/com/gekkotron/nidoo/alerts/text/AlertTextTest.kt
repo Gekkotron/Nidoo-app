@@ -56,14 +56,10 @@ class AlertTextTest {
     }
 
     @Test
-    fun `every label has both strings in both languages`() {
-        val labels = listOf(
-            "person", "car", "truck", "bus", "motorcycle", "bicycle", "dog", "cat", "bird", "horse",
-            "package", "face", "license_plate", "amazon", "dhl", "dpd", "fedex", "gls", "ups", "usps",
-        )
-        assertEquals(labels.toSet(), AlertText.FRIGATE_LABELS.keys)
-        for (label in labels) {
-            assert(AlertText.body(frigate("label" to label), res) != "Server body") { label }
+    fun labelsCoverEveryFrigateLabel() {
+        assertEquals(FrigateLabel.entries.toSet(), AlertText.FRIGATE_LABELS.keys)
+        for (label in FrigateLabel.entries) {
+            assert(AlertText.body(frigate("label" to label.raw), res) != "Server body") { label.raw }
         }
     }
 
@@ -71,8 +67,8 @@ class AlertTextTest {
     @Config(qualifiers = "fr")
     fun `every label reads in french`() {
         for (label in AlertText.FRIGATE_LABELS.keys) {
-            val text = AlertText.body(frigate("label" to label), res)
-            assert(text.contains("détecté")) { "$label → $text" }
+            val text = AlertText.body(frigate("label" to label.raw), res)
+            assert(text.contains("détecté")) { "${label.raw} → $text" }
         }
     }
 }

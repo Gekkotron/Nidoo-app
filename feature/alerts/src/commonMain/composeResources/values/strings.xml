@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alerts_title">Alerts</string>
+    <string name="alerts_back">Back</string>
+    <string name="alerts_recent">Recent alerts</string>
+    <string name="alerts_see_all">See all</string>
+    <string name="alerts_empty">No alerts yet</string>
+    <string name="alerts_empty_filter">No alerts in this category</string>
+    <string name="alerts_resolved">Resolved</string>
+    <string name="alerts_just_now">Just now</string>
+    <string name="alerts_today">Today</string>
+    <string name="alerts_yesterday">Yesterday</string>
+    <string name="alerts_filter_all">All</string>
+    <string name="alerts_more">More options</string>
+    <string name="alerts_clear_all">Clear all</string>
+    <string name="alerts_clear_title">Clear all alerts?</string>
+    <string name="alerts_clear_body">This only clears this phone.</string>
+    <string name="alerts_clear_confirm">Clear</string>
+    <string name="alerts_cancel">Cancel</string>
+    <string name="alerts_notifications_off">Notifications are off</string>
+    <string name="alerts_turn_on">Turn on</string>
+    <plurals name="alerts_catch_up">
+        <item quantity="one">%1$d alert arrived while you were offline</item>
+        <item quantity="other">%1$d alerts arrived while you were offline</item>
+    </plurals>
+    <string name="alert_gone">This alert is no longer available</string>
+    <string name="alert_media_gone">Media no longer available</string>
+    <string name="alert_media_failed">Couldn't load the media</string>
+    <string name="alert_media_login">Frigate login failed — check Settings</string>
+    <string name="alert_picture">Picture: %1$s</string>
+    <string name="alert_play_video">Play video</string>
+    <string name="alert_downloading_video">Downloading the clip</string>
+    <string name="alert_open_device">Open device</string>
+    <string name="alert_sent">Sent</string>
+    <string name="alert_send_failed">Couldn't send %1$s</string>
+    <string name="alert_device_save_failed">Couldn't save the change. Check the connection.</string>
+
+    <!-- The channel names, as the notification channels name them in :core:push. -->
+    <string name="alerts_channel_alarm">Alarm</string>
+    <string name="alerts_channel_security">Security</string>
+    <string name="alerts_channel_camera">Cameras</string>
+    <string name="alerts_channel_energy">Energy</string>
+    <string name="alerts_channel_climate">Climate</string>
+    <string name="alerts_channel_system">System</string>
+    <string name="alerts_channel_misc">Other</string>
+
+    <!-- Localized alerts spec §5.3: frigate.object, as :core:alerts writes it for notifications. %1$s = object or person, %2$s = zone. -->
+    <string name="alert_frigate_in">%1$s in %2$s</string>
+    <string name="alert_frigate_who">%1$s (%2$s)</string>
+
+    <string name="alert_frigate_person">Person</string>
+    <string name="alert_frigate_person_detected">Person detected</string>
+    <string name="alert_frigate_car">Car</string>
+    <string name="alert_frigate_car_detected">Car detected</string>
+    <string name="alert_frigate_truck">Truck</string>
+    <string name="alert_frigate_truck_detected">Truck detected</string>
+    <string name="alert_frigate_bus">Bus</string>
+    <string name="alert_frigate_bus_detected">Bus detected</string>
+    <string name="alert_frigate_motorcycle">Motorcycle</string>
+    <string name="alert_frigate_motorcycle_detected">Motorcycle detected</string>
+    <string name="alert_frigate_bicycle">Bicycle</string>
+    <string name="alert_frigate_bicycle_detected">Bicycle detected</string>
+    <string name="alert_frigate_dog">Dog</string>
+    <string name="alert_frigate_dog_detected">Dog detected</string>
+    <string name="alert_frigate_cat">Cat</string>
+    <string name="alert_frigate_cat_detected">Cat detected</string>
+    <string name="alert_frigate_bird">Bird</string>
+    <string name="alert_frigate_bird_detected">Bird detected</string>
+    <string name="alert_frigate_horse">Horse</string>
+    <string name="alert_frigate_horse_detected">Horse detected</string>
+    <string name="alert_frigate_package">Package</string>
+    <string name="alert_frigate_package_detected">Package detected</string>
+    <string name="alert_frigate_face">Face</string>
+    <string name="alert_frigate_face_detected">Face detected</string>
+    <string name="alert_frigate_license_plate">License plate</string>
+    <string name="alert_frigate_license_plate_detected">License plate detected</string>
+    <string name="alert_frigate_amazon">Amazon</string>
+    <string name="alert_frigate_amazon_detected">Amazon detected</string>
+    <string name="alert_frigate_dhl">DHL</string>
+    <string name="alert_frigate_dhl_detected">DHL detected</string>
+    <string name="alert_frigate_dpd">DPD</string>
+    <string name="alert_frigate_dpd_detected">DPD detected</string>
+    <string name="alert_frigate_fedex">FedEx</string>
+    <string name="alert_frigate_fedex_detected">FedEx detected</string>
+    <string name="alert_frigate_gls">GLS</string>
+    <string name="alert_frigate_gls_detected">GLS detected</string>
+    <string name="alert_frigate_ups">UPS</string>
+    <string name="alert_frigate_ups_detected">UPS detected</string>
+    <string name="alert_frigate_usps">USPS</string>
+    <string name="alert_frigate_usps_detected">USPS detected</string>
+</resources>

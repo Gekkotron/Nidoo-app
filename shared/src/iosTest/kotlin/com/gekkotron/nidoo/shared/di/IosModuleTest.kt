@@ -1,6 +1,9 @@
 package com.gekkotron.nidoo.shared.di
 
+import coil3.ImageLoader
 import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.AlertsCleanup
+import com.gekkotron.nidoo.alerts.reply.AlertReplies
 import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.media.MediaSource
 import com.gekkotron.nidoo.alerts.sync.HistoryWiring
@@ -8,6 +11,11 @@ import com.gekkotron.nidoo.climate.ClimateRepository
 import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.connection.EntitySourceSession
 import com.gekkotron.nidoo.dashboards.DashboardsRepository
+import com.gekkotron.nidoo.feature.alerts.di.alertsModule
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertDetailViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertsViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.RecentAlertsViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.NotificationPermission
 import com.gekkotron.nidoo.feature.energy.di.energyModule
 import com.gekkotron.nidoo.feature.energy.presentation.EnergyViewModel
 import com.gekkotron.nidoo.feature.history.di.historyModule
@@ -45,7 +53,7 @@ class IosModuleTest {
 
     @Test
     fun iosGraphResolves() {
-        val app = koinApplication { modules(iosModule { NoopPort }, sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule) }
+        val app = koinApplication { modules(iosModule { NoopPort }, sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, alertsModule) }
         try {
             val koin = app.koin
             koin.get<EntitySourceSession>()
@@ -64,6 +72,9 @@ class IosModuleTest {
             koin.get<SecurityViewModel>()
             koin.get<AutomationsViewModel>()
             koin.get<MainTabsViewModel>()
+            koin.get<AlertsViewModel>()
+            koin.get<RecentAlertsViewModel>()
+            koin.get<AlertDetailViewModel>()
         } finally {
             app.close()
         }
@@ -78,6 +89,21 @@ class IosModuleTest {
             koin.get<HistoryWiring>()
             koin.get<DemoAlertSeeder>()
             koin.get<MediaSource>()
+            koin.get<SetUpAgainHook>()
+        } finally {
+            app.close()
+        }
+    }
+
+    @Test
+    fun alertScreensResolve() {
+        val app = koinApplication { modules(iosModule { NoopPort }, alertsModule) }
+        try {
+            val koin = app.koin
+            koin.get<ImageLoader>()
+            koin.get<AlertsCleanup>()
+            koin.get<AlertReplies>()
+            koin.get<NotificationPermission>()
             koin.get<SetUpAgainHook>()
         } finally {
             app.close()

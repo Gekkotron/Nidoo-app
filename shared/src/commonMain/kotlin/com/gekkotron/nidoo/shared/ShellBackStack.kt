@@ -21,6 +21,9 @@ internal data object AutomationsKey : NavKey
 /** History of one entity or the house; [target] is a `HistoryTarget.encode()` string. */
 internal data class HistoryKey(val target: String) : NavKey
 
+/** Every alert, from Security's "See all"; a full screen with its own back arrow, so no tab bar. */
+internal data object AlertsKey : NavKey
+
 /** Energy, Security and Routines sit on top of Home, so back always returns to Home (the same rule as Android's side tabs). */
 private val SIDE_TABS: Set<NavKey> = setOf(EnergyKey, SecurityKey, AutomationsKey)
 

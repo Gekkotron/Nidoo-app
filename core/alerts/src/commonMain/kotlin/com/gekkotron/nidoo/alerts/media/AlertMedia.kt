@@ -1,6 +1,7 @@
 package com.gekkotron.nidoo.alerts.media
 
 import coil3.ImageLoader
+import coil3.PlatformContext
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
 import coil3.disk.DiskCache
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
 import okio.IOException
+import okio.Path
 
 /** The Coil request type for alert pictures. Only this type is routed through [MediaFetcher]; raw strings never are (spec §6.3). */
 data class AlertMedia(val url: String)
@@ -80,3 +82,19 @@ class AlertMediaFetcher(
         const val DEFAULT_MAX_BYTES = 5L * 1024 * 1024
     }
 }
+
+private const val IMAGE_CACHE_MAX_BYTES = 64L * 1024 * 1024
+
+/** The alert picture cache in [directory], capped at 64 MiB. */
+fun alertImageCache(directory: Path): AlertImageCache =
+    AlertImageCache(DiskCache.Builder().directory(directory).maxSizeBytes(IMAGE_CACHE_MAX_BYTES).build())
+
+/** The app's Coil loader: `AlertMedia` is keyed by URL and fetched through [source], both backed by [cache]'s disk cache. */
+fun alertImageLoader(context: PlatformContext, source: MediaSource, cache: AlertImageCache): ImageLoader =
+    ImageLoader.Builder(context)
+        .diskCache(cache.diskCache)
+        .components {
+            add(AlertMediaKeyer)
+            add(AlertMediaFetcher.Factory(source, cache))
+        }
+        .build()

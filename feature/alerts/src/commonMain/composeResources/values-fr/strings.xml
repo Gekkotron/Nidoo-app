@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alerts_title">Alertes</string>
+    <string name="alerts_back">Retour</string>
+    <string name="alerts_recent">Alertes récentes</string>
+    <string name="alerts_see_all">Tout voir</string>
+    <string name="alerts_empty">Aucune alerte pour l'instant</string>
+    <string name="alerts_empty_filter">Aucune alerte dans cette catégorie</string>
+    <string name="alerts_resolved">Résolue</string>
+    <string name="alerts_just_now">À l'instant</string>
+    <string name="alerts_today">Aujourd'hui</string>
+    <string name="alerts_yesterday">Hier</string>
+    <string name="alerts_filter_all">Toutes</string>
+    <string name="alerts_more">Plus d'options</string>
+    <string name="alerts_clear_all">Tout effacer</string>
+    <string name="alerts_clear_title">Effacer toutes les alertes ?</string>
+    <string name="alerts_clear_body">Cela n'efface que ce téléphone.</string>
+    <string name="alerts_clear_confirm">Effacer</string>
+    <string name="alerts_cancel">Annuler</string>
+    <string name="alerts_notifications_off">Les notifications sont désactivées</string>
+    <string name="alerts_turn_on">Activer</string>
+    <plurals name="alerts_catch_up">
+        <item quantity="one">%1$d alerte reçue pendant que vous étiez hors ligne</item>
+        <item quantity="other">%1$d alertes reçues pendant que vous étiez hors ligne</item>
+    </plurals>
+    <string name="alert_gone">Cette alerte n'est plus disponible</string>
+    <string name="alert_media_gone">Média plus disponible</string>
+    <string name="alert_media_failed">Impossible de charger le média</string>
+    <string name="alert_media_login">Connexion à Frigate refusée — vérifiez les réglages</string>
+    <string name="alert_picture">Image : %1$s</string>
+    <string name="alert_play_video">Lire la vidéo</string>
+    <string name="alert_downloading_video">Téléchargement de la vidéo</string>
+    <string name="alert_open_device">Ouvrir l'appareil</string>
+    <string name="alert_sent">Envoyé</string>
+    <string name="alert_send_failed">Impossible d'envoyer %1$s</string>
+    <string name="alert_device_save_failed">Impossible d'enregistrer la modification. Vérifiez la connexion.</string>
+
+    <!-- The channel names, as the notification channels name them in :core:push. -->
+    <string name="alerts_channel_alarm">Alarme</string>
+    <string name="alerts_channel_security">Sécurité</string>
+    <string name="alerts_channel_camera">Caméras</string>
+    <string name="alerts_channel_energy">Énergie</string>
+    <string name="alerts_channel_climate">Climat</string>
+    <string name="alerts_channel_system">Système</string>
+    <string name="alerts_channel_misc">Autres</string>
+
+    <!-- Localized alerts spec §5.3: frigate.object, as :core:alerts writes it for notifications. -->
+    <string name="alert_frigate_in">%1$s dans la zone %2$s</string>
+    <string name="alert_frigate_who">%1$s (%2$s)</string>
+
+    <string name="alert_frigate_person">Personne</string>
+    <string name="alert_frigate_person_detected">Personne détectée</string>
+    <string name="alert_frigate_car">Voiture</string>
+    <string name="alert_frigate_car_detected">Voiture détectée</string>
+    <string name="alert_frigate_truck">Camion</string>
+    <string name="alert_frigate_truck_detected">Camion détecté</string>
+    <string name="alert_frigate_bus">Bus</string>
+    <string name="alert_frigate_bus_detected">Bus détecté</string>
+    <string name="alert_frigate_motorcycle">Moto</string>
+    <string name="alert_frigate_motorcycle_detected">Moto détectée</string>
+    <string name="alert_frigate_bicycle">Vélo</string>
+    <string name="alert_frigate_bicycle_detected">Vélo détecté</string>
+    <string name="alert_frigate_dog">Chien</string>
+    <string name="alert_frigate_dog_detected">Chien détecté</string>
+    <string name="alert_frigate_cat">Chat</string>
+    <string name="alert_frigate_cat_detected">Chat détecté</string>
+    <string name="alert_frigate_bird">Oiseau</string>
+    <string name="alert_frigate_bird_detected">Oiseau détecté</string>
+    <string name="alert_frigate_horse">Cheval</string>
+    <string name="alert_frigate_horse_detected">Cheval détecté</string>
+    <string name="alert_frigate_package">Colis</string>
+    <string name="alert_frigate_package_detected">Colis détecté</string>
+    <string name="alert_frigate_face">Visage</string>
+    <string name="alert_frigate_face_detected">Visage détecté</string>
+    <string name="alert_frigate_license_plate">Plaque d'immatriculation</string>
+    <string name="alert_frigate_license_plate_detected">Plaque d'immatriculation détectée</string>
+    <string name="alert_frigate_amazon_detected">Amazon détecté</string>
+    <string name="alert_frigate_dhl_detected">DHL détecté</string>
+    <string name="alert_frigate_dpd_detected">DPD détecté</string>
+    <string name="alert_frigate_fedex_detected">FedEx détecté</string>
+    <string name="alert_frigate_gls_detected">GLS détecté</string>
+    <string name="alert_frigate_ups_detected">UPS détecté</string>
+    <string name="alert_frigate_usps_detected">USPS détecté</string>
+</resources>

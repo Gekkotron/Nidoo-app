@@ -1,13 +1,9 @@
 package com.gekkotron.nidoo
 
-import com.gekkotron.nidoo.alerts.AlertRepository
-import com.gekkotron.nidoo.alerts.media.AlertImageCache
-import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.AlertsCleanup
 import com.gekkotron.nidoo.push.PushRegistrar
 import com.gekkotron.nidoo.push.ReplyQueue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Everything push- and widget-related that "Set up again" forgets, before the profile is wiped (push alerts spec §5.4, §6.3).
@@ -15,10 +11,8 @@ import kotlinx.coroutines.withContext
  */
 class SetUpAgainCleanup(
     private val registrar: PushRegistrar,
-    private val repository: AlertRepository,
     private val replies: ReplyQueue,
-    private val images: AlertImageCache,
-    private val videos: VideoCache,
+    private val alerts: AlertsCleanup,
     /** Clears the widgets' display data and redraws them; their config is kept (widgets spec §4). */
     private val resetWidgets: suspend () -> Unit = {},
     private val dismissNotifications: () -> Unit,
@@ -28,13 +22,7 @@ class SetUpAgainCleanup(
         step { registrar.unregister() }
         step { replies.cancelAll() }
         step { dismissNotifications() }
-        step { repository.reset() }
-        step {
-            withContext(Dispatchers.IO) {
-                images.clear()
-                videos.clear()
-            }
-        }
+        step { alerts.run() }
         step { resetWidgets() }
     }
 

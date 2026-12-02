@@ -1,5 +1,5 @@
 // The design system in Compose Multiplatform (iOS spec §7.4): commonMain runs on Android and iOS; the Vico charts,
-// the notification permission enabler, rememberNow and the icon preview stay in androidMain. The screenshot tests
+// the notification permission enabler and the icon preview stay in androidMain. The screenshot tests
 // live in :core:designsystem-screenshots.
 plugins {
     id("nidoo.kmp.library")

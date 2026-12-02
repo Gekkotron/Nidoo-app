@@ -1,12 +1,18 @@
 package com.gekkotron.nidoo.di
 
 import android.app.Application
+import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.reply.AlertReplies
+import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.assist.AssistClient
 import com.gekkotron.nidoo.climate.ClimateRepository
 import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.dashboards.DashboardsRepository
 import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.data.ProfileRepository
+import com.gekkotron.nidoo.feature.alerts.di.alertsModule
+import com.gekkotron.nidoo.feature.alerts.presentation.NotificationPermission
 import com.gekkotron.nidoo.feature.automations.di.automationsModule
 import com.gekkotron.nidoo.feature.energy.di.energyModule
 import com.gekkotron.nidoo.feature.history.di.historyModule
@@ -20,6 +26,8 @@ import com.gekkotron.nidoo.feature.voice.di.voiceModule
 import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.push.PushStatusSource
+import com.gekkotron.nidoo.push.ReplyQueue
+import com.gekkotron.nidoo.push.ReplyQueueAlertReplies
 import com.gekkotron.nidoo.shared.di.mainTabsModule
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.MqttTransport
@@ -50,6 +58,10 @@ interface KoinBridgeEntryPoint {
     fun transport(): MqttTransport
     fun pushStatus(): PushStatusSource
     fun assistClient(): AssistClient
+    fun alertRepository(): AlertRepository
+    fun historySync(): HistorySync
+    fun videoCache(): VideoCache
+    fun replyQueue(): ReplyQueue
 }
 
 /** Each type is a factory that asks Hilt, so Hilt keeps owning the lifetimes (EntitySource is unscoped there). */
@@ -65,6 +77,12 @@ fun hiltBridgeModule(bridge: KoinBridgeEntryPoint): Module = module {
     factory { bridge.transport() }
     factory { bridge.pushStatus() }
     factory { bridge.assistClient() }
+    factory { bridge.alertRepository() }
+    factory { bridge.historySync() }
+    factory { bridge.videoCache() }
+    factory { bridge.replyQueue() }
+    factory<AlertReplies> { ReplyQueueAlertReplies(bridge.replyQueue()) }
+    factory<NotificationPermission> { PushNotificationPermission(bridge.pushStatus()) }
 }
 
 /** Starts (or restarts, if a previous Application in this process started it) the app's Koin graph. */
@@ -72,6 +90,6 @@ fun startNidooKoin(app: Application, bridge: KoinBridgeEntryPoint) {
     stopKoin()
     startKoin {
         androidContext(app)
-        modules(hiltBridgeModule(bridge), onboardingModule, homeModule, energyModule, securityModule, automationsModule, historyModule, settingsModule, androidSettingsModule, voiceModule, androidVoiceModule, mainTabsModule)
+        modules(hiltBridgeModule(bridge), onboardingModule, homeModule, energyModule, securityModule, automationsModule, historyModule, settingsModule, androidSettingsModule, voiceModule, androidVoiceModule, mainTabsModule, alertsModule)
     }
 }

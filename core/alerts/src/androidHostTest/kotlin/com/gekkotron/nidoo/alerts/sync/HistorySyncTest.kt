@@ -8,11 +8,14 @@ import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.Severity
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.transport.MqttMessage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -181,5 +184,43 @@ class HistorySyncTest {
         assertTrue(logged.any { it.contains("IllegalStateException") })
         assertTrue(logged.none { it.contains("disk") })
         scope.cancel()
+    }
+
+    @Test
+    fun `forget drops late history until the next profile`(): Unit = runBlocking {
+        val message = payload(entry("a"), entry("b", 1_790_000_001))
+        assertEquals(2, sync.handle(message))
+        sync.forget()
+        assertTrue(repo.all(null).first().isEmpty())
+        assertEquals(0, sync.catchUp.value)
+        val logs = logged.size
+        assertEquals(0, sync.handle(message))
+        assertTrue(repo.all(null).first().isEmpty())
+        assertEquals(logs, logged.size)
+        sync.setActive(true)
+        assertEquals(2, sync.handle(message))
+    }
+
+    @Test
+    fun `forget waits for a message in progress`(): Unit = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val slow = object : AlertRepository(db.alerts()) {
+            override suspend fun insertIfMissing(alert: Alert): Boolean {
+                entered.complete(Unit)
+                gate.await()
+                return super.insertIfMissing(alert)
+            }
+        }
+        val gated = HistorySync(messages, slow) { logged += it }
+        val handling = async(Dispatchers.Default) { gated.handle(payload(entry("a"))) }
+        entered.await()
+        val forgetting = async(Dispatchers.Default) { gated.forget() }
+        delay(200)
+        assertTrue(!forgetting.isCompleted)
+        gate.complete(Unit)
+        handling.await()
+        forgetting.await()
+        assertTrue(repo.all(null).first().isEmpty())
     }
 }

@@ -7,7 +7,7 @@ import com.gekkotron.nidoo.alerts.media.AlertMediaFetcher
 import com.gekkotron.nidoo.alerts.media.AlertMediaKeyer
 import com.gekkotron.nidoo.alerts.media.Media
 import com.gekkotron.nidoo.alerts.media.MediaSource
-import com.gekkotron.nidoo.di.alertImageLoader
+import com.gekkotron.nidoo.alerts.media.alertImageLoader
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment

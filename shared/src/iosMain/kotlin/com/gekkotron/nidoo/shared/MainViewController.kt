@@ -3,10 +3,10 @@ package com.gekkotron.nidoo.shared
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.compose.setSingletonImageLoaderFactory
 import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.sync.HistoryWiring
+import com.gekkotron.nidoo.feature.alerts.di.alertsModule
 import com.gekkotron.nidoo.feature.automations.di.automationsModule
 import com.gekkotron.nidoo.feature.energy.di.energyModule
 import com.gekkotron.nidoo.feature.history.di.historyModule
@@ -30,10 +30,8 @@ import platform.UIKit.UIViewController
  * link and each connection test need their own connection.
  */
 fun MainViewController(mqttPortFactory: () -> MqttClientPort): UIViewController {
-    // Home's media covers are http(s) images: Coil needs its Ktor fetcher (Darwin engine) registered on iOS.
-    SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context).components { add(KtorNetworkFetcherFactory()) }.build() }
     return ComposeUIViewController {
-        KoinApplication(configuration = koinConfiguration { modules(iosModule(mqttPortFactory), sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, voiceModule) }) {
+        KoinApplication(configuration = koinConfiguration { modules(iosModule(mqttPortFactory), sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, voiceModule, alertsModule) }) {
             // The alert history and the demo's alerts run for the app's life; both starts are idempotent.
             val history = koinInject<HistoryWiring>()
             val demo = koinInject<DemoAlertSeeder>()
@@ -41,6 +39,9 @@ fun MainViewController(mqttPortFactory: () -> MqttClientPort): UIViewController 
                 history.start()
                 demo.start()
             }
+            // The graph's one Coil loader: alert pictures and Home's media covers, on the alert disk cache.
+            val loader = koinInject<ImageLoader>()
+            setSingletonImageLoaderFactory { loader }
             NidooApp()
         }
     }
