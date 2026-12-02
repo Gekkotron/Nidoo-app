@@ -83,6 +83,18 @@ class ShellBackStackTest {
     }
 
     @Test
+    fun alertsHideTheTabBarAndBackReturnsToSecurity() {
+        assertFalse(showsTabBar(AlertsKey))
+        assertEquals(null, AlertsKey.mainTab())
+        val stack = mutableListOf<NavKey>(HomeKey, SecurityKey)
+        push(stack, AlertsKey)
+        push(stack, AlertsKey)
+        assertEquals(listOf<NavKey>(HomeKey, SecurityKey, AlertsKey), stack)
+        pop(stack, AlertsKey)
+        assertEquals(listOf<NavKey>(HomeKey, SecurityKey), stack)
+    }
+
+    @Test
     fun securityShowsTheTabBar() {
         assertTrue(showsTabBar(SecurityKey))
         assertEquals(MainTab.SECURITY, SecurityKey.mainTab())

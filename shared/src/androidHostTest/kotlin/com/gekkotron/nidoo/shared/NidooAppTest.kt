@@ -16,7 +16,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.db.AlertDatabase
+import com.gekkotron.nidoo.alerts.demo.DemoAlerts
+import com.gekkotron.nidoo.alerts.media.Media
+import com.gekkotron.nidoo.alerts.media.MediaSource
+import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.reply.AlertReplies
+import com.gekkotron.nidoo.alerts.reply.ReplyOutcome
+import com.gekkotron.nidoo.alerts.sync.HistorySync
+import com.gekkotron.nidoo.feature.alerts.di.alertsModule
+import com.gekkotron.nidoo.feature.alerts.presentation.NoNotificationPermission
+import com.gekkotron.nidoo.feature.alerts.presentation.NotificationPermission
 import com.gekkotron.nidoo.climate.ClimateRepository
 import com.gekkotron.nidoo.connection.ConnectionTester
 import com.gekkotron.nidoo.connection.EntitySourceSession
@@ -65,6 +83,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.koin.compose.KoinIsolatedContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.koinApplication
@@ -73,6 +92,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -87,9 +107,15 @@ class NidooAppTest {
     /** The distinct sources handed out: Home's ViewModels each ask for one, so the same source is asked for many times. */
     private val sources: MutableSet<EntitySource> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
 
+    /** The alert history in memory; opened on first use and closed after each test. */
+    private val alertDb = lazy {
+        Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AlertDatabase::class.java).allowMainThreadQueries().build()
+    }
+
     @After
     fun tearDown() {
         koinApp.close()
+        if (alertDb.isInitialized()) alertDb.value.close()
         scope.cancel()
         FileSystem.SYSTEM.deleteRecursively(dir)
     }
@@ -97,6 +123,12 @@ class NidooAppTest {
     private object PlainSecrets : SecretStore {
         override fun encrypt(plain: ByteArray) = plain
         override fun decrypt(cipher: ByteArray) = cipher
+    }
+
+    /** No clip is ever downloaded in these tests. */
+    private object NoMedia : MediaSource {
+        override suspend fun bytes(url: String, maxBytes: Long, onProgress: (Long, Long?) -> Unit): Result<Media> =
+            Result.failure(IllegalStateException("no media in tests"))
     }
 
     private object NoFlowsClient : FlowsClient {
@@ -124,6 +156,13 @@ class NidooAppTest {
         // The sheet only needs a capture to exist; these tests never hear anything.
         single<SpeechCaptureFactory> { SpeechCaptureFactory { IdleCapture } }
         single<VoicePermissions> { micPermission }
+        // Alerts: the history in memory, no history topic, no clips; replies always go through.
+        single { alertDb.value }
+        single { AlertRepository(get<AlertDatabase>().alerts()) }
+        single { HistorySync(emptyFlow(), get()) }
+        single { VideoCache(dir.resolve("alerts/video"), NoMedia) }
+        single<AlertReplies> { AlertReplies { _, _, _ -> ReplyOutcome.SENT } }
+        single<NotificationPermission> { NoNotificationPermission }
     }
 
     /** What the fake permission answers; each test sets it before opening the sheet. */
@@ -170,7 +209,7 @@ class NidooAppTest {
         }
     }
 
-    private val koinApp by lazy { koinApplication { modules(platform, onboardingModule, sharedModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, voiceModule, countingHome) } }
+    private val koinApp by lazy { koinApplication { modules(platform, onboardingModule, sharedModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, voiceModule, alertsModule, countingHome) } }
 
     private fun showApp() {
         compose.setContent { KoinIsolatedContext(koinApp) { NidooApp() } }
@@ -429,5 +468,56 @@ class NidooAppTest {
         compose.onNodeWithText("Try again").performClick()
         waitFor("Listening…")
         assertEquals(2, micAsks)
+    }
+
+    private fun waitForTag(tag: String) = compose.waitUntil(5_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+
+    /** The demo's alerts, as `DemoAlertSeeder` stores them, then the Security tab. */
+    private fun demoSecurityWithAlerts() {
+        demoHome()
+        val repository = koinApp.koin.get<AlertRepository>()
+        runBlocking { DemoAlerts.all(Clock.System.now()).forEach { repository.upsert(it) } }
+        compose.onNodeWithText("Security").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Security").fetchSemanticsNodes().size >= 2 }
+        // The section ends Security's list, which a LazyColumn composes only once it is scrolled to; its rows come from
+        // Room a moment later, so the scroll is retried until the row is there.
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(securityList).fetchSemanticsNodes().isNotEmpty() &&
+                runCatching { compose.onNode(securityList).performScrollToNode(hasTestTag("alert-demo-security")) }.isSuccess
+        }
+        waitForTag("alert-demo-security")
+    }
+
+    /** Security's list scrolls vertically; its room chips scroll sideways. */
+    private val securityList = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    private val homeTab = hasText("Home") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    @Test
+    fun securityShowsRecentAlertsAndSeeAllOpensAlerts() {
+        demoSecurityWithAlerts()
+        compose.onNode(securityList).performScrollToNode(hasText("See all"))
+        compose.onNodeWithText("See all").performClick()
+        waitFor("Alerts")
+        waitForTag("alert-demo-camera")
+        // The full list has no tab bar and no "Recent alerts" section.
+        compose.onNode(homeTab).assertDoesNotExist()
+        compose.onNodeWithText("Recent alerts").assertDoesNotExist()
+        systemBack()
+        // Back on Security: the tab bar is back with Security selected.
+        val securityTab = hasText("Security") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and isSelected()
+        compose.waitUntil(5_000) { compose.onAllNodes(securityTab).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Alerts").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRowOpensTheDetailSheet() {
+        demoSecurityWithAlerts()
+        val titles = compose.onAllNodesWithText("Front door opened").fetchSemanticsNodes().size
+        val securities = compose.onAllNodesWithText("Security").fetchSemanticsNodes().size
+        compose.onNodeWithTag("alert-demo-security").performClick()
+        // The sheet repeats the row's title and adds the channel chip.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Front door opened").fetchSemanticsNodes().size > titles }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Security").fetchSemanticsNodes().size > securities }
     }
 }
