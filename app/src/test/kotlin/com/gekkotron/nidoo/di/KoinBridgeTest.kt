@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.room.Room
+import com.gekkotron.nidoo.SetUpAgainCleanup
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.media.Media
@@ -43,7 +44,12 @@ import com.gekkotron.nidoo.history.EnergyHistory
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.push.PushStatus
 import com.gekkotron.nidoo.push.PushStatusSource
+import com.gekkotron.nidoo.push.PushRegistrar
 import com.gekkotron.nidoo.push.ReplyQueue
+import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.NotificationStepHook
+import com.gekkotron.nidoo.shared.PendingLinks
+import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.MqttTransport
@@ -130,6 +136,10 @@ class KoinBridgeTest {
         override fun historySync() = historySync
         override fun videoCache() = videos
         override fun replyQueue(): ReplyQueue = stub()
+        override fun entitySourceSession() = session
+        // The shell's hooks ask for these only when they run, which these tests never do.
+        override fun setUpAgainCleanup(): SetUpAgainCleanup = error("unused")
+        override fun pushRegistrar(): PushRegistrar = error("unused")
     }
 
     @Test
@@ -214,6 +224,17 @@ class KoinBridgeTest {
         val koin = GlobalContext.get()
         assertNotSame(koin.get<EnergyHistory>(), koin.get<EnergyHistory>())
         assertEquals(2, hilt.sourcesHandedOut)
+    }
+
+    /** The shared shell comes from Koin: its ViewModel, the one pending link, and the hooks that wrap Hilt's cleanup and push registrar. */
+    @Test
+    fun shellResolves() {
+        startNidooKoin(app, FakeBridge(liveSource = true))
+        val koin = GlobalContext.get()
+        koin.get<SetUpAgainHook>()
+        koin.get<NotificationStepHook>()
+        assertSame(koin.get<PendingLinks>(), koin.get<PendingLinks>())
+        koin.get<AppShellViewModel>()
     }
 
     @Test

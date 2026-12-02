@@ -106,10 +106,6 @@ dependencies {
     implementation(project(":feature:controls"))
     implementation(project(":feature:voice"))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     // Koin next to Hilt while modules move to common code (iOS spec §9); Hilt hands its singletons over.
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)

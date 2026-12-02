@@ -10,7 +10,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
 
-// The iOS shell's screens: the same key names as Android's NidooNavHost. Phase 6 merges the two hosts.
+// The shell's screens, on both platforms. Every key is listed in shellSavedState below.
 @Serializable
 internal data object OnboardingKey : NavKey
 @Serializable

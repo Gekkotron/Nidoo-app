@@ -1,5 +1,11 @@
 package com.gekkotron.nidoo
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -27,7 +33,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.push.RegistrationQueue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
@@ -53,6 +62,9 @@ class MainActivityTest {
 
     @javax.inject.Inject
     lateinit var transport: com.gekkotron.nidoo.transport.ActiveTransport
+
+    @javax.inject.Inject
+    lateinit var alerts: AlertRepository
 
     /** HiltTestApplication skips NidooApplication's process-lifecycle observer, so ON_START is simulated here. */
     @org.junit.Before
@@ -267,5 +279,60 @@ class MainActivityTest {
         compose.waitUntilAtLeastOneExists(hasText("Appearance"), timeoutMillis = 10_000)
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntilAtLeastOneExists(hasContentDescription("Air conditioner", substring = true), timeoutMillis = 10_000)
+    }
+
+    /** Home's title is the greeting; no other screen shows it. */
+    private val homeTitle = hasText("Good morning") or hasText("Good afternoon") or hasText("Good evening")
+
+    private val homeTab = hasText("Home") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    /** Energy's title and its tab label both read "Energy"; its subtitle ("Live…") or empty state ("Go to Home") is its own. */
+    private fun waitForEnergy() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Energy")).fetchSemanticsNodes().size >= 2 &&
+                (compose.onAllNodes(hasText("Live", substring = true)).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasText("Go to Home")).fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    @Test
+    fun recreatingTheActivityKeepsTheOpenScreen() {
+        openDemo()
+        compose.onNodeWithText("Energy").performClick()
+        waitForEnergy()
+        compose.activityRule.scenario.recreate()
+        waitForEnergy()
+        compose.onAllNodes(homeTitle).assertCountEquals(0)
+
+        compose.onNode(homeTab).performClick()
+        compose.waitUntilAtLeastOneExists(homeTitle, timeoutMillis = 10_000)
+        openSettings()
+        openSettingsPage("Appearance", "Theme")
+        compose.activityRule.scenario.recreate()
+        compose.waitUntilAtLeastOneExists(hasText("Theme"), timeoutMillis = 10_000)
+        compose.onNodeWithText("Appearance").assertExists()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() } // page → list
+        compose.waitUntilAtLeastOneExists(hasText("Connection"), timeoutMillis = 10_000)
+        compose.onAllNodes(hasText("Theme")).assertCountEquals(0)
+    }
+
+    @Test
+    fun anAlertLinkOpensTheSheetOnHome() {
+        openDemo()
+        // DemoAlertSeeder stores the demo's alerts once the demo is the profile.
+        compose.waitUntil(10_000) { runBlocking { alerts.all(null).first() }.isNotEmpty() }
+        val alert = runBlocking { alerts.all(null).first() }.first()
+        compose.activityRule.scenario.onActivity {
+            val launch = it.intent
+            it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("nidoo://alert/${alert.id}")))
+            // ActivityScenario finds its activity by the launch intent, which onNewIntent replaced: put it back so the rule can close it.
+            it.intent = launch
+        }
+        val sheetTitle = hasText(alert.title) and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+        compose.waitUntilAtLeastOneExists(sheetTitle, timeoutMillis = 10_000)
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntilAtLeastOneExists(homeTitle, timeoutMillis = 10_000)
+        compose.onNode(homeTab).assertExists()
+        compose.onAllNodes(sheetTitle).assertCountEquals(0)
     }
 }
