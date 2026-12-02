@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -32,7 +33,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import okio.FileSystem
 import okio.Path
 import kotlin.random.Random
@@ -178,18 +178,24 @@ class AppShellViewModelTest {
         assertEquals(1, stepRuns.value)
     }
 
-    /** Push registration must not be lost because the shell went away mid-write (Android's old registrar call couldn't be cancelled). */
+    /** Push registration must not be lost because the shell went away while the hook ran (Android's old registrar call couldn't be cancelled). */
     @Test
-    fun clearingTheShellMidWriteStillRunsTheStepHook() = runTest {
-        // The hook suspends before it counts, so it only counts if it runs outside the cancelled scope.
+    fun clearingTheShellWhileTheHookRunsStillFinishesIt() = runTest {
+        // The hook holds at a gate the test opens after the clear, so it only counts if it runs outside the cancelled scope.
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
         val s = shell(step = NotificationStepHook {
-            yield()
+            started.complete(Unit)
+            gate.await()
             stepRuns.update { it + 1 }
         })
         s.profiles.save(ConnectionProfile.Direct(LocalBroker("broker.local")))
         s.profiles.state.first { it is ProfileState.Ready && it.notificationsPending }
         s.vm.finishNotifications()
-        s.store.clear() // the write is still on DataStore's IO thread
+        // The write is done and the hook is running inside the finally: it resumes from DataStore's IO thread.
+        withContext(Dispatchers.Default) { withTimeout(5.seconds) { started.await() } }
+        s.store.clear()
+        gate.complete(Unit)
         withContext(Dispatchers.Default) { withTimeout(5.seconds) { stepRuns.first { it > 0 } } }
         assertEquals(1, stepRuns.value)
     }
