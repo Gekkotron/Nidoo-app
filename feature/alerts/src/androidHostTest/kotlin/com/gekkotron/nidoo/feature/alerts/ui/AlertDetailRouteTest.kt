@@ -27,8 +27,6 @@ import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.alerts.reply.AlertReplies
 import com.gekkotron.nidoo.alerts.reply.ReplyOutcome
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before

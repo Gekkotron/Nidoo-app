@@ -14,6 +14,11 @@ import kotlinx.coroutines.launch
 internal fun historyFilters(state: ProfileState): Set<String> =
     if ((state as? ProfileState.Ready)?.profile is ConnectionProfile.Direct) setOf(PushTopics.HISTORY) else emptySet()
 
+/**
+ * Gate invariant: the gate reopens only when the filters change ([distinctUntilChanged]), i.e. on a move into a
+ * Ready direct profile from a state without the history topic. It relies on "Set up again" passing through a
+ * non-direct state (None) before the next profile, which onboarding guarantees.
+ */
 class HistoryWiring(
     private val states: Flow<ProfileState>,
     private val setExtra: suspend (Set<String>) -> Unit,

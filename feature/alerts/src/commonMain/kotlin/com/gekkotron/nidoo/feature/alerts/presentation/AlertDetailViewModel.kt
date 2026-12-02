@@ -51,7 +51,7 @@ class AlertDetailViewModel(
     private val _events = Channel<DetailEvent>(Channel.BUFFERED)
     val events: Flow<DetailEvent> = _events.receiveAsFlow()
 
-    /** The same worker as the notification's buttons; the outcome comes back as a snackbar event. */
+    /** Sends through [AlertReplies] (the notification's worker on Android, a direct publish on iOS); the outcome comes back as a snackbar event. */
     fun send(alertId: String, action: AlertAction) {
         viewModelScope.launch {
             val outcome = withTimeoutOrNull(REPLY_WAIT) { replies.send(alertId, action.id, action.label) } ?: return@launch
@@ -60,7 +60,7 @@ class AlertDetailViewModel(
     }
 
     private companion object {
-        /** Five attempts with an exponential backoff from 10 s finish well within this. */
+        /** Bounds the wait on either host: WorkManager's 5 attempts (exponential backoff from 10 s) on Android, DirectAlertReplies' 3 attempts on iOS. */
         val REPLY_WAIT = 10.minutes
     }
 }

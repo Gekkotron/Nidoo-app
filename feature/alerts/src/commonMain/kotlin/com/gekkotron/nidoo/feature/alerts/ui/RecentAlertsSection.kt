@@ -32,6 +32,7 @@ import com.gekkotron.nidoo.feature.alerts.resources.*
 import com.gekkotron.nidoo.feature.alerts.presentation.RecentAlertsViewModel
 import kotlinx.coroutines.flow.filter
 import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.rememberResourceEnvironment
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
@@ -86,15 +87,16 @@ fun RecentAlertsEffects(snackbar: SnackbarHostState, viewModel: RecentAlertsView
         viewModel.refreshPermission()
         onPauseOrDispose {}
     }
-    LaunchedEffect(viewModel, snackbar) {
+    val environment = rememberResourceEnvironment()
+    LaunchedEffect(viewModel, snackbar, environment) {
         viewModel.catchUp.filter { it > 0 }.collect { count ->
             viewModel.acknowledgeCatchUp()
-            snackbar.showSnackbar(getPluralString(Res.plurals.alerts_catch_up, count, count))
+            snackbar.showSnackbar(getPluralString(environment, Res.plurals.alerts_catch_up, count, count))
         }
     }
 }
 
-/** Wires the section to Room and the push status; the effects live in [RecentAlertsEffects]. */
+/** Wires the section to Room and the notification permission; the effects live in [RecentAlertsEffects]. */
 @Composable
 fun RecentAlertsRoute(
     onOpenAll: () -> Unit,

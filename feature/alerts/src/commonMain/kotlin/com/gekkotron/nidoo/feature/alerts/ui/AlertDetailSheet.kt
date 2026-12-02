@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import okio.Path
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.rememberResourceEnvironment
 import org.jetbrains.compose.resources.stringResource
 
 internal fun mediaErrorRes(failure: MediaFailure): StringResource = when (failure) {
@@ -104,11 +105,12 @@ fun AlertDetailRoute(
     var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(viewModel, snackbar) {
+    val environment = rememberResourceEnvironment()
+    LaunchedEffect(viewModel, snackbar, environment) {
         viewModel.events.collect { event ->
             when (event) {
-                DetailEvent.Sent -> snackbar.showSnackbar(getString(Res.string.alert_sent))
-                is DetailEvent.CouldNotSend -> snackbar.showSnackbar(getString(Res.string.alert_send_failed, event.label))
+                DetailEvent.Sent -> snackbar.showSnackbar(getString(environment, Res.string.alert_sent))
+                is DetailEvent.CouldNotSend -> snackbar.showSnackbar(getString(environment, Res.string.alert_send_failed, event.label))
             }
         }
     }
@@ -126,7 +128,7 @@ fun AlertDetailRoute(
             id, { deviceId = null }, onDismiss,
             {
                 deviceId = null
-                scope.launch { snackbar.showSnackbar(getString(Res.string.alert_device_save_failed)) }
+                scope.launch { snackbar.showSnackbar(getString(environment, Res.string.alert_device_save_failed)) }
             },
         )
     }

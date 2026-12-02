@@ -60,6 +60,9 @@ class FrigateSentenceTest {
     @Test
     fun everyLabelMatchesItsRawName() {
         FrigateLabel.entries.forEach { assertEquals(it, frigateSentence(frigate("label" to it.raw))?.label) }
-        assertEquals(20, FrigateLabel.entries.size)
+        assertEquals(
+            listOf("person", "car", "truck", "bus", "motorcycle", "bicycle", "dog", "cat", "bird", "horse", "package", "face", "license_plate", "amazon", "dhl", "dpd", "fedex", "gls", "ups", "usps"),
+            FrigateLabel.entries.map { it.raw },
+        )
     }
 }

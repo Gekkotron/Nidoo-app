@@ -85,7 +85,7 @@ class AlertsCleanupTest {
     }
 
     @Test
-    fun aFailingClipCacheDoesNotStopTheRest(): Unit = runBlocking {
+    fun aClipDirThatIsAFileIsHarmless(): Unit = runBlocking {
         DemoAlerts.all(now).forEach { repo.upsert(it) }
         val images = newImageCache().also { it.put("http://h/s.jpg", byteArrayOf(1)) }
         // A regular file where the clip directory should be.

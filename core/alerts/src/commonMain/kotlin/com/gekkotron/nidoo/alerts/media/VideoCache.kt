@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Clock
@@ -82,9 +83,12 @@ class VideoCache(
     }
 
     /** True for a complete clip; it also becomes the most recently used. */
-    private fun touch(path: Path): Boolean {
-        val meta = fs.metadataOrNull(path) ?: return false
-        return meta.isRegularFile && (meta.size ?: 0) > 0 && setLastModified(path, now())
+    private fun touch(path: Path): Boolean = try {
+        // okio returns null only for ENOENT; any other errno (ENOTDIR, EACCES) throws on Kotlin/Native.
+        val meta = fs.metadataOrNull(path)
+        meta != null && meta.isRegularFile && (meta.size ?: 0) > 0 && setLastModified(path, now())
+    } catch (_: IOException) {
+        false
     }
 
     private fun store(target: Path, bytes: ByteArray) {
@@ -96,7 +100,8 @@ class VideoCache(
         } finally {
             runCatching { fs.delete(part) }
         }
-        evict(keep = target)
+        // Best effort: the clip is stored, a failed sweep must not turn that into a failure.
+        try { evict(keep = target) } catch (_: IOException) {}
     }
 
     private fun evict(keep: Path) {
