@@ -44,6 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -78,8 +79,8 @@ class HeadlessEntities(
 ) : WidgetEntities {
     private val mutex = Mutex()
 
-    /** The headless refresh under way, if any: a send cancels it rather than wait behind it. */
-    @Volatile private var refreshing: Job? = null
+    /** The headless refreshes under way or queued for the session: a send cancels them all rather than wait behind them. */
+    private val refreshing: MutableSet<Job> = ConcurrentHashMap.newKeySet()
 
     /** A limited send, until the publish is claimed, can still be given up; once claimed it went out and is never sent again. */
     private enum class Phase { WAITING, SENDING, ABANDONED }
@@ -104,7 +105,7 @@ class HeadlessEntities(
                     RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
                 }
             }
-            refreshing = job
+            refreshing += job
             try {
                 job.await()
             } catch (e: CancellationException) {
@@ -112,7 +113,7 @@ class HeadlessEntities(
                 currentCoroutineContext().ensureActive()
                 null
             } finally {
-                if (refreshing === job) refreshing = null
+                refreshing -= job
             }
         } ?: return RefreshResult.Preempted
         return when (session) {
@@ -160,7 +161,7 @@ class HeadlessEntities(
     /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
     private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> {
         // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
-        refreshing?.cancel()
+        refreshing.forEach { it.cancel() }
         return session(save = true) { source, history ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed

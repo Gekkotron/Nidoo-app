@@ -55,9 +55,14 @@ class ControlsSessionTest {
         /** When set, refresh suspends until it completes (a slow cold session). */
         var refreshGate: CompletableDeferred<Unit>? = null
 
+        /** Answers given first, one per refresh, before [refreshResult]. */
+        val refreshFirst = ArrayDeque<RefreshResult>()
+        var refreshCalls = 0
+
         override suspend fun refresh(ids: Set<String>): RefreshResult {
+            refreshCalls++
             refreshGate?.await()
-            return refreshResult
+            return refreshFirst.removeFirstOrNull() ?: refreshResult
         }
 
         override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
@@ -103,6 +108,17 @@ class ControlsSessionTest {
         assertTrue(out[0].on)
         assertEquals(100, out[0].brightnessPercent)
         assertEquals(ControlStatus.OK, out[0].status)
+    }
+
+    @Test
+    fun a_refresh_a_tap_took_over_is_run_again() = runTest {
+        // A tap on one control cancels the refresh under way: the other controls must still get theirs.
+        val fake = FakeEntities()
+        fake.refreshFirst += RefreshResult.Preempted
+        fake.refreshResult = ok(listOf(entity("l")), listOf(light("l", true, 255)))
+        val out = collect(session(fake), "l")
+        assertEquals(2, fake.refreshCalls)
+        assertEquals(ControlStatus.OK, out.single().status)
     }
 
     @Test

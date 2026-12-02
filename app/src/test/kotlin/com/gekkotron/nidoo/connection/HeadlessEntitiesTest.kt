@@ -46,6 +46,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinInstant
 
@@ -430,6 +431,52 @@ class HeadlessEntitiesTest {
         job.cancelAndJoin()
         assertTrue(job.isCancelled)
         assertTrue(h.transports.single().closed)
+    }
+
+    @Test
+    fun a_send_preempts_a_running_refresh_and_the_one_queued_behind_it() = runTest {
+        // The periodic refresh runs, the refresh button queued a second one, then a tile is tapped.
+        val h = nonRetainedHarness(echo = true)
+        val running = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        val queued = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        val send = async { h.entities.send(switchId, Command.TurnOn()) }
+        assertEquals(RefreshResult.Preempted, running.await())
+        assertEquals(RefreshResult.Preempted, queued.await())
+        assertTrue(send.await() is SendResult.Confirmed)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 200)
+    }
+
+    @Test
+    fun on_real_threads_not_sent_and_a_publish_never_go_together() {
+        // The entity shows up around the deadline, on real threads, so the claim and the give-up genuinely race.
+        repeat(200) { round ->
+            val made = mutableListOf<FakeManagedTransport>()
+            val entities = HeadlessEntities(
+                profile = { ProfileState.Ready(profile) },
+                route = { RoutePreference.AUTO },
+                installId = { "abcd-ef01-2345" },
+                live = { null },
+                foreground = { false },
+                cache = MemoryCache(),
+                transports = { spec, scope ->
+                    FakeManagedTransport(spec).also { t ->
+                        made += t
+                        t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+                        scope.launch {
+                            delay(18L + round % 5)
+                            t.fake.deliver(configTopic, config)
+                        }
+                    }
+                },
+            )
+            val result = kotlinx.coroutines.runBlocking {
+                entities.send(switchId, Command.TurnOff, SendLimits(sendBy = 20.milliseconds, total = 60.milliseconds))
+            }
+            val published = made.single().fake.published.size
+            if (result == SendResult.NotSent) assertEquals("round $round", 0, published) else assertEquals("round $round: $result", 1, published)
+        }
     }
 
     private object NoBindings : Bindings

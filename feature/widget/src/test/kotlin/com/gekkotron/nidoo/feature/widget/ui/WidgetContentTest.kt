@@ -92,6 +92,19 @@ class WidgetContentTest {
     }
 
     @Test
+    fun a_one_row_tile_never_shows_a_time_later_than_its_value() = runGlanceAppWidgetUnitTest {
+        // The last refresh heard nothing and kept the value: the tile says when the value was heard, not when we asked.
+        val heard = now - 20 * 60_000
+        setContext(context)
+        setAppWidgetSize(DpSize(180.dp, 60.dp))
+        provideComposable {
+            WidgetContent(state(tile("a", "Hall", Kind.SENSOR, TileValue.Measure(21.5, "°C")) { it.copy(updatedAt = heard) }), noop)
+        }
+        val locale = context.resources.configuration.locales[0]
+        onNode(hasText("${TileText.of(context, TileValue.Measure(21.5, "°C"), locale)} · ${TileText.since(heard, now, locale)}")).assertExists()
+    }
+
+    @Test
     fun a_wide_one_row_widget_shows_several_tiles() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(DpSize(320.dp, 60.dp))

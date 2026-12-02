@@ -61,8 +61,11 @@ class ControlsSession(
             }
             val stamps = ids.associateWith { sends[it] ?: 0L }
             fun stale(id: String) = (sends[id] ?: 0L) != stamps[id] || busy(id)
-            when (val result = entities.refresh(ids)) {
-                // A widget tap took the shared session over: the controls keep what they show.
+            // A tap (the widget's, or one of these controls') took the shared session over: this watch refreshes only
+            // once, so it asks again. The tap already holds its place in the queue, so it still goes first.
+            var result = entities.refresh(ids)
+            while (result == RefreshResult.Preempted) result = entities.refresh(ids)
+            when (result) {
                 RefreshResult.Preempted -> Unit
                 is RefreshResult.Ok -> refreshed(ids, result).forEach { if (!stale(it.id)) show(it) }
                 is RefreshResult.Failed -> {
