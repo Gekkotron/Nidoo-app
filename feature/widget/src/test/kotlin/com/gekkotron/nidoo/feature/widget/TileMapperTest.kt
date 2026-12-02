@@ -178,4 +178,43 @@ class TileMapperTest {
     fun media_tile_icon_is_media() {
         assertEquals(TileIcon.MEDIA, TileMapper.map(player, EntityState("m", media("playing", "Song")), null, false, true)!!.icon)
     }
+
+    private val sensor = entity("t", Kind.SENSOR, unit = "°C", deviceClass = "temperature")
+    private val shown = TileMapper.map(sensor, EntityState("t", StateValue.Numeric(21.5), lastUpdate = Instant.ofEpochMilli(500).toKotlinInstant()), null, false, true)!!
+
+    @Test
+    fun unknown_state_keeps_the_previous_value_and_time() {
+        val tile = TileMapper.map(sensor, EntityState("t", StateValue.Unknown), shown, historyEnabled = false, complete = true)!!
+        assertEquals(TileValue.Measure(21.5, "°C"), tile.value)
+        assertEquals(500L, tile.updatedAt)
+    }
+
+    @Test
+    fun missing_state_keeps_the_previous_value() {
+        assertEquals(TileValue.Measure(21.5, "°C"), TileMapper.map(sensor, null, shown, false, true)!!.value)
+    }
+
+    @Test
+    fun unsupported_state_still_shows_none() {
+        assertEquals(TileValue.None, TileMapper.map(sensor, EntityState("t", StateValue.Unsupported), shown, false, true)!!.value)
+    }
+
+    @Test
+    fun idle_media_player_still_shows_none_over_a_previous_title() {
+        val playing = TileMapper.map(player, EntityState("m", media("playing", "Song"), lastUpdate = t0.toKotlinInstant()), null, false, true)!!
+        assertEquals(TileValue.None, TileMapper.map(player, EntityState("m", media("idle", null), lastUpdate = t0.toKotlinInstant()), playing, false, true)!!.value)
+    }
+
+    @Test
+    fun unknown_state_with_a_none_previous_is_none() {
+        val empty = TileMapper.map(sensor, null, null, false, true)!!
+        assertEquals(TileValue.None, TileMapper.map(sensor, EntityState("t", StateValue.Unknown), empty, false, true)!!.value)
+    }
+
+    @Test
+    fun availability_comes_from_the_new_state_when_the_value_is_kept() {
+        val tile = TileMapper.map(sensor, EntityState("t", StateValue.Unknown, available = false), shown, false, true)!!
+        assertEquals(false, tile.available)
+        assertEquals(TileValue.Measure(21.5, "°C"), tile.value)
+    }
 }

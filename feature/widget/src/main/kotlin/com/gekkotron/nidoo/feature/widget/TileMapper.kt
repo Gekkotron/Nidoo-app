@@ -16,7 +16,8 @@ object TileMapper {
     /**
      * [previous] carries memory across refreshes (last climate mode, last live time). [complete] = discovery settled, so a
      * missing entity may be gone: the cached tile is kept until it has been missing from [TileSnapshot.REMOVED_AFTER_MISSES]
-     * settled refreshes in a row, then shown as removed. Returns null for an id never seen at all.
+     * settled refreshes in a row, then shown as removed. Returns null for an id never seen at all. A missing or unknown
+     * [state] keeps the previous value.
      */
     fun map(entity: Entity?, state: EntityState?, previous: TileSnapshot?, historyEnabled: Boolean, complete: Boolean): TileSnapshot? {
         if (entity == null) {
@@ -38,13 +39,16 @@ object TileMapper {
         val codeDisarm = caps.codeDisarmRequired || keep?.codeDisarmRequired == true
         val codeFormat = if (!caps.codeArmRequired && !caps.codeDisarmRequired && keep != null && (codeArm || codeDisarm)) keep.codeFormat else caps.codeFormat
         val climateMode = (state?.value as? StateValue.Climate)?.mode
+        // A short session that settles without hearing a non-retained state resets it to Unknown: that is "nothing
+        // heard", not "no value", so the tile keeps what it showed. updatedAt stays put, which is what labels it as old.
+        val unheard = state == null || state.value == StateValue.Unknown
         return TileSnapshot(
             uniqueId = entity.uniqueId,
             // The source has already folded the override name into Entity.name.
             name = entity.name,
             kind = entity.kind,
             icon = iconOf(entity),
-            value = state?.value?.let { valueOf(entity, it) } ?: TileValue.None,
+            value = if (unheard) previous?.value ?: TileValue.None else valueOf(entity, state!!.value),
             available = state?.available ?: true,
             alarmModes = entity.capabilities.alarmModes,
             codeArmRequired = codeArm,
