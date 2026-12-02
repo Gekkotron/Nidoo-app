@@ -70,7 +70,7 @@ fun NidooApp(shell: AppShellViewModel = koinViewModel()) {
         NidooBackground(Modifier.fillMaxSize()) {
             // Loading and a null theme occur only before the first load (stateIn seeds), so once the screens show, they and the back stack never leave composition.
             val p = profile
-            val root = rootFor(p)
+            val root = rootFor(p, hasNotificationStep = false)
             if (theme != null && root != null) {
                 // No push on iOS (spec §3): the notification step is closed without being shown.
                 if ((p as? ProfileState.Ready)?.notificationsPending == true) LaunchedEffect(Unit) { shell.finishNotifications() }

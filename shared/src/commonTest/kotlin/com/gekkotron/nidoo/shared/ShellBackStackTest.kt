@@ -39,13 +39,16 @@ class ShellBackStackTest {
     }
 
     @Test
-    fun rootFollowsTheProfile() {
+    fun rootFollowsTheProfileAndTheNotificationStep() {
         val ready = ProfileState.Ready(ConnectionProfile.Demo)
-        assertNull(rootFor(ProfileState.Loading))
-        assertEquals(OnboardingKey, rootFor(ProfileState.None))
-        assertEquals(OnboardingKey, rootFor(ProfileState.Locked))
-        assertEquals(RoomsKey, rootFor(ready.copy(roomsPending = true)))
-        assertEquals(HomeKey, rootFor(ready.copy(notificationsPending = true)))
+        assertNull(rootFor(ProfileState.Loading, hasNotificationStep = true))
+        assertEquals(OnboardingKey, rootFor(ProfileState.None, hasNotificationStep = true))
+        assertEquals(OnboardingKey, rootFor(ProfileState.Locked, hasNotificationStep = false))
+        assertEquals(RoomsKey, rootFor(ready.copy(roomsPending = true, notificationsPending = true), hasNotificationStep = true))
+        assertEquals(RoomsKey, rootFor(ready.copy(roomsPending = true), hasNotificationStep = false))
+        assertEquals(NotificationsKey, rootFor(ready.copy(notificationsPending = true), hasNotificationStep = true))
+        assertEquals(HomeKey, rootFor(ready.copy(notificationsPending = true), hasNotificationStep = false))
+        assertEquals(HomeKey, rootFor(ready, hasNotificationStep = true))
     }
 
     @Test

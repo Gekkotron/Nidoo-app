@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 plugins {
     id("nidoo.kmp.library")
     id("nidoo.kmp.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
@@ -20,6 +21,7 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
+            implementation(libs.kotlinx.serialization.json)
             implementation(project(":core:model"))
             api(project(":core:transport"))
             implementation(project(":core:demo"))
