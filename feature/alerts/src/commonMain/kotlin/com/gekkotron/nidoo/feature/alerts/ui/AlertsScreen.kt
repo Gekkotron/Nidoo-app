@@ -20,7 +20,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import com.gekkotron.nidoo.designsystem.rememberNow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,8 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,16 +37,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gekkotron.nidoo.alerts.AlertChannel
 import com.gekkotron.nidoo.designsystem.NidooDimens
 import com.gekkotron.nidoo.designsystem.NidooTheme
+import com.gekkotron.nidoo.designsystem.currentFormatLocale
+import com.gekkotron.nidoo.designsystem.rememberCurrentTime
 import com.gekkotron.nidoo.designsystem.components.ChipItem
 import com.gekkotron.nidoo.designsystem.components.RoomChips
-import com.gekkotron.nidoo.feature.alerts.R
+import com.gekkotron.nidoo.feature.alerts.resources.*
 import com.gekkotron.nidoo.feature.alerts.presentation.AlertsUi
 import com.gekkotron.nidoo.feature.alerts.presentation.AlertsViewModel
 import com.gekkotron.nidoo.feature.alerts.presentation.DayLabel
-import com.gekkotron.nidoo.push.AlertChannels
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import com.gekkotron.nidoo.format.formatMediumDate
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 @Composable
 fun AlertsRoute(
@@ -59,7 +57,7 @@ fun AlertsRoute(
     viewModel: AlertsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val now by rememberNow()
+    val now by rememberCurrentTime()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     AlertsScreen(
         state, now,
@@ -80,8 +78,8 @@ fun AlertsScreen(
     windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
 ) {
     var confirm by rememberSaveable { mutableStateOf(false) }
-    val allLabel = stringResource(R.string.alerts_filter_all)
-    val chips = listOf(ChipItem(ALL_KEY, allLabel)) + AlertChannel.entries.map { ChipItem(it.id, stringResource(AlertChannels.nameRes(it))) }
+    val allLabel = stringResource(Res.string.alerts_filter_all)
+    val chips = listOf(ChipItem(ALL_KEY, allLabel)) + AlertChannel.entries.map { ChipItem(it.id, channelName(it)) }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = NidooTheme.colors.content,
@@ -100,7 +98,7 @@ fun AlertsScreen(
                 state.loading -> Unit
                 state.sections.isEmpty() -> item(key = "empty") {
                     Text(
-                        stringResource(if (state.filter == null) R.string.alerts_empty else R.string.alerts_empty_filter),
+                        stringResource(if (state.filter == null) Res.string.alerts_empty else Res.string.alerts_empty_filter),
                         style = NidooTheme.type.body,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
@@ -122,10 +120,10 @@ fun AlertsScreen(
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.alerts_clear_title)) },
-            text = { Text(stringResource(R.string.alerts_clear_body)) },
-            confirmButton = { TextButton(onClick = { confirm = false; onClearAll() }) { Text(stringResource(R.string.alerts_clear_confirm)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.alerts_cancel)) } },
+            title = { Text(stringResource(Res.string.alerts_clear_title)) },
+            text = { Text(stringResource(Res.string.alerts_clear_body)) },
+            confirmButton = { TextButton(onClick = { confirm = false; onClearAll() }) { Text(stringResource(Res.string.alerts_clear_confirm)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.alerts_cancel)) } },
         )
     }
 }
@@ -133,11 +131,11 @@ fun AlertsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlertsTopBar(onBack: () -> Unit, canClear: Boolean, onClearAll: () -> Unit) {
-    val backLabel = stringResource(R.string.alerts_back)
-    val moreLabel = stringResource(R.string.alerts_more)
+    val backLabel = stringResource(Res.string.alerts_back)
+    val moreLabel = stringResource(Res.string.alerts_more)
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
-        title = { Text(stringResource(R.string.alerts_title), style = NidooTheme.type.display) },
+        title = { Text(stringResource(Res.string.alerts_title), style = NidooTheme.type.display) },
         navigationIcon = {
             IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = backLabel }) {
                 Text("←", style = NidooTheme.type.cardValue, modifier = Modifier.clearAndSetSemantics {})
@@ -150,7 +148,7 @@ private fun AlertsTopBar(onBack: () -> Unit, canClear: Boolean, onClearAll: () -
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.alerts_clear_all)) },
+                        text = { Text(stringResource(Res.string.alerts_clear_all)) },
                         enabled = canClear,
                         onClick = { menu = false; onClearAll() },
                     )
@@ -168,9 +166,9 @@ private fun AlertsTopBar(onBack: () -> Unit, canClear: Boolean, onClearAll: () -
 
 @Composable
 private fun dayTitle(label: DayLabel): String = when (label) {
-    DayLabel.Today -> stringResource(R.string.alerts_today)
-    DayLabel.Yesterday -> stringResource(R.string.alerts_yesterday)
-    is DayLabel.On -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(LocalConfiguration.current.locales[0]).format(java.time.LocalDate.of(label.day.year, label.day.month, label.day.day))
+    DayLabel.Today -> stringResource(Res.string.alerts_today)
+    DayLabel.Yesterday -> stringResource(Res.string.alerts_yesterday)
+    is DayLabel.On -> formatMediumDate(label.day, currentFormatLocale())
 }
 
 private const val ALL_KEY = "all"

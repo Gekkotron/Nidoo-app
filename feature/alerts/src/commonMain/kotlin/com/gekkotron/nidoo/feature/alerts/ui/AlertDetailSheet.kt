@@ -1,6 +1,5 @@
 package com.gekkotron.nidoo.feature.alerts.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -33,14 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -54,24 +51,24 @@ import com.gekkotron.nidoo.alerts.media.MediaException
 import com.gekkotron.nidoo.alerts.media.MediaFailure
 import com.gekkotron.nidoo.alerts.media.VideoState
 import com.gekkotron.nidoo.designsystem.NidooTheme
+import com.gekkotron.nidoo.designsystem.currentFormatLocale
 import com.gekkotron.nidoo.designsystem.icons.NidooGlyph
 import com.gekkotron.nidoo.designsystem.icons.StaticIcon
-import com.gekkotron.nidoo.feature.alerts.R
+import com.gekkotron.nidoo.feature.alerts.resources.*
 import com.gekkotron.nidoo.feature.alerts.presentation.AlertDetailViewModel
 import com.gekkotron.nidoo.feature.alerts.presentation.DetailEvent
 import com.gekkotron.nidoo.feature.alerts.presentation.DetailState
-import com.gekkotron.nidoo.push.AlertChannels
-import java.io.File
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import kotlin.time.toJavaInstant
+import com.gekkotron.nidoo.format.formatMediumDateTime
+import kotlinx.coroutines.launch
+import okio.Path
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 
-@StringRes
-internal fun mediaErrorRes(failure: MediaFailure): Int = when (failure) {
-    MediaFailure.Gone, MediaFailure.NotAllowed -> R.string.alert_media_gone
-    MediaFailure.AuthFailed -> R.string.alert_media_login
-    is MediaFailure.Unavailable -> R.string.alert_media_failed
+internal fun mediaErrorRes(failure: MediaFailure): StringResource = when (failure) {
+    MediaFailure.Gone, MediaFailure.NotAllowed -> Res.string.alert_media_gone
+    MediaFailure.AuthFailed -> Res.string.alert_media_login
+    is MediaFailure.Unavailable -> Res.string.alert_media_failed
 }
 
 internal fun Throwable?.mediaFailure(): MediaFailure =
@@ -80,8 +77,9 @@ internal fun Throwable?.mediaFailure(): MediaFailure =
 /**
  * Home's control sheet for device [id], passed in by the app so this module does not depend on Home.
  * [onDismiss] closes the device sheet; [onLeave] also closes the alert under it, before the device opens another screen.
+ * [onSaveFailed] reports a change the device could not save; the alert sheet closes the device sheet and says so.
  */
-typealias DeviceSheet = @Composable (id: String, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit
+typealias DeviceSheet = @Composable (id: String, onDismiss: () -> Unit, onLeave: () -> Unit, onSaveFailed: () -> Unit) -> Unit
 
 /**
  * The detail sheet for [alertId], from a row or from the `nidoo://alert/<id>` link (push alerts spec §7.3).
@@ -105,12 +103,12 @@ fun AlertDetailRoute(
     }
     var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val resources = LocalContext.current.resources
+    val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel, snackbar) {
         viewModel.events.collect { event ->
             when (event) {
-                DetailEvent.Sent -> snackbar.showSnackbar(resources.getString(R.string.alert_sent))
-                is DetailEvent.CouldNotSend -> snackbar.showSnackbar(resources.getString(R.string.alert_send_failed, event.label))
+                DetailEvent.Sent -> snackbar.showSnackbar(getString(Res.string.alert_sent))
+                is DetailEvent.CouldNotSend -> snackbar.showSnackbar(getString(Res.string.alert_send_failed, event.label))
             }
         }
     }
@@ -123,7 +121,15 @@ fun AlertDetailRoute(
         snackbarHostState = snackbar,
     )
     // Leaving from the device (to its History) closes this sheet too: one left open shows over History during a back swipe and swallows it.
-    deviceId?.let { id -> deviceSheet?.invoke(id, { deviceId = null }, onDismiss) }
+    deviceId?.let { id ->
+        deviceSheet?.invoke(
+            id, { deviceId = null }, onDismiss,
+            {
+                deviceId = null
+                scope.launch { snackbar.showSnackbar(getString(Res.string.alert_device_save_failed)) }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -136,12 +142,12 @@ fun AlertDetailSheet(
     onOpenDevice: () -> Unit,
     onDismiss: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    playerContent: @Composable (File) -> Unit = { VideoPlayer(it) },
-    zone: ZoneId = ZoneId.systemDefault(),
+    playerContent: @Composable (Path) -> Unit = { VideoPlayer(it) },
+    timeZoneId: String? = null,
 ) {
     // Fully expanded and scrollable, so the picture, text and buttons stay reachable at 200 % font (spec §5.3 of the parent).
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        AlertDetailContent(state, video, onPlay, onAction, onOpenDevice, snackbarHostState, playerContent, zone)
+        AlertDetailContent(state, video, onPlay, onAction, onOpenDevice, snackbarHostState, playerContent, timeZoneId)
     }
 }
 
@@ -153,8 +159,8 @@ fun AlertDetailContent(
     onAction: (AlertAction) -> Unit,
     onOpenDevice: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    playerContent: @Composable (File) -> Unit = { VideoPlayer(it) },
-    zone: ZoneId = ZoneId.systemDefault(),
+    playerContent: @Composable (Path) -> Unit = { VideoPlayer(it) },
+    timeZoneId: String? = null,
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
@@ -162,8 +168,8 @@ fun AlertDetailContent(
     ) {
         when (state) {
             DetailState.Loading -> Unit
-            DetailState.Missing -> Text(stringResource(R.string.alert_gone), style = NidooTheme.type.body, modifier = Modifier.padding(vertical = 24.dp))
-            is DetailState.Found -> Found(state, video, onPlay, onAction, onOpenDevice, playerContent, zone)
+            DetailState.Missing -> Text(stringResource(Res.string.alert_gone), style = NidooTheme.type.body, modifier = Modifier.padding(vertical = 24.dp))
+            is DetailState.Found -> Found(state, video, onPlay, onAction, onOpenDevice, playerContent, timeZoneId)
         }
         SnackbarHost(snackbarHostState)
     }
@@ -177,8 +183,8 @@ private fun Found(
     onPlay: () -> Unit,
     onAction: (AlertAction) -> Unit,
     onOpenDevice: () -> Unit,
-    playerContent: @Composable (File) -> Unit,
-    zone: ZoneId,
+    playerContent: @Composable (Path) -> Unit,
+    timeZoneId: String?,
 ) {
     val alert = state.alert
     if (alert.imageUrl != null || alert.videoUrl != null) MediaBlock(alert, video, onPlay, playerContent)
@@ -186,11 +192,11 @@ private fun Found(
     val body = alertBody(alert)
     if (body.isNotBlank()) Text(body, style = NidooTheme.type.body)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        InfoChip(stringResource(AlertChannels.nameRes(alert.channel)))
-        if (alert.resolved) InfoChip(stringResource(R.string.alerts_resolved))
+        InfoChip(channelName(alert.channel))
+        if (alert.resolved) InfoChip(stringResource(Res.string.alerts_resolved))
     }
     Text(
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(LocalConfiguration.current.locales[0]).withZone(zone).format(alert.sentAt.toJavaInstant()),
+        formatMediumDateTime(alert.sentAt.epochSeconds, currentFormatLocale(), timeZoneId),
         style = NidooTheme.type.label,
         color = NidooTheme.colors.contentMuted,
     )
@@ -200,19 +206,19 @@ private fun Found(
         }
     }
     if (state.deviceId != null) {
-        TextButton(onClick = onOpenDevice, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.alert_open_device)) }
+        TextButton(onClick = onOpenDevice, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.alert_open_device)) }
     }
 }
 
 @Composable
-private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, playerContent: @Composable (File) -> Unit) {
+private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, playerContent: @Composable (Path) -> Unit) {
     Box(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(NidooTheme.colors.card)
             .border(1.dp, NidooTheme.colors.cardBorder, RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (video is VideoState.Ready) {
-            playerContent(video.path.toFile())
+            playerContent(video.path)
             return@Box
         }
         // A clip that is gone or refused leaves only the message, on its own surface: no picture underneath.
@@ -223,7 +229,7 @@ private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, pla
         val image = alert.imageUrl
         if (image != null) {
             AlertImage(
-                image, Modifier.fillMaxSize(), contentDescription = stringResource(R.string.alert_picture, alert.title),
+                image, Modifier.fillMaxSize(), contentDescription = stringResource(Res.string.alert_picture, alert.title),
                 error = { cause -> MediaMessage(stringResource(mediaErrorRes(cause.mediaFailure()))) },
             )
         } else {
@@ -232,7 +238,7 @@ private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, pla
         when {
             video is VideoState.Downloading -> ProgressRing(video.fraction)
             alert.videoUrl != null -> {
-                val label = stringResource(R.string.alert_play_video)
+                val label = stringResource(Res.string.alert_play_video)
                 FilledTonalIconButton(onClick = onPlay, modifier = Modifier.semantics { contentDescription = label }) {
                     StaticIcon(NidooGlyph.PLAY, modifier = Modifier.size(28.dp))
                 }
@@ -243,7 +249,7 @@ private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, pla
 
 @Composable
 private fun ProgressRing(fraction: Float?) {
-    val label = stringResource(R.string.alert_downloading_video)
+    val label = stringResource(Res.string.alert_downloading_video)
     val modifier = Modifier.size(48.dp).semantics { contentDescription = label }
     if (fraction != null) CircularProgressIndicator(progress = { fraction }, modifier = modifier) else CircularProgressIndicator(modifier = modifier)
 }

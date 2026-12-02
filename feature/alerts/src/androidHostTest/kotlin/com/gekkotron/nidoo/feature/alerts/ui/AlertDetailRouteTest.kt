@@ -3,6 +3,7 @@ package com.gekkotron.nidoo.feature.alerts.ui
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -69,9 +70,7 @@ class AlertDetailRouteTest {
     @After
     fun tearDown() = db.close()
 
-    @Test
-    fun `leaving from the device sheet closes the alert sheet too`() {
-        // History opened from the device must not sit over a still-open alert sheet: during a back swipe it shows over History and swallows the gesture.
+    private fun detailViewModel(): AlertDetailViewModel {
         val repo = AlertRepository(db.alerts())
         source.entities.value = mapOf("front_door" to Entity("front_door", null, "Front door", Kind.BINARY_SENSOR, "door", null, null, Capabilities(), NoBindings))
         runBlocking {
@@ -82,14 +81,20 @@ class AlertDetailRouteTest {
                 ),
             )
         }
-        val viewModel = AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video").toOkioPath(), noClips), replies, source)
+        return AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video").toOkioPath(), noClips), replies, source)
+    }
+
+    @Test
+    fun `leaving from the device sheet closes the alert sheet too`() {
+        // History opened from the device must not sit over a still-open alert sheet: during a back swipe it shows over History and swallows the gesture.
+        val viewModel = detailViewModel()
         var dismissed = 0
         compose.setContent {
             NidooTheme(ThemeChoice.NIGHT_GLASS) {
                 AlertDetailRoute(
                     "frigate-1",
                     onDismiss = { dismissed++ },
-                    deviceSheet = { _, _, onLeave -> TextButton(onClick = onLeave) { Text("Device history") } },
+                    deviceSheet = { _, _, onLeave, _ -> TextButton(onClick = onLeave) { Text("Device history") } },
                     viewModel = viewModel,
                 )
             }
@@ -97,5 +102,24 @@ class AlertDetailRouteTest {
         compose.onNodeWithText("Open device").performScrollTo().performClick()
         compose.onNodeWithText("Device history").performClick()
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun `a device save failure closes the device sheet and says so on the alert sheet`() {
+        val viewModel = detailViewModel()
+        compose.setContent {
+            NidooTheme(ThemeChoice.NIGHT_GLASS) {
+                AlertDetailRoute(
+                    "frigate-1",
+                    onDismiss = {},
+                    deviceSheet = { _, _, _, onSaveFailed -> TextButton(onClick = onSaveFailed) { Text("Save the device") } },
+                    viewModel = viewModel,
+                )
+            }
+        }
+        compose.onNodeWithText("Open device").performScrollTo().performClick()
+        compose.onNodeWithText("Save the device").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Couldn't save the change. Check the connection.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Save the device").assertDoesNotExist()
     }
 }

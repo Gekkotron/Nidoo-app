@@ -1,6 +1,5 @@
 package com.gekkotron.nidoo.feature.alerts.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -8,20 +7,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import coil3.compose.SubcomposeAsyncImage
 import com.gekkotron.nidoo.alerts.AlertChannel
 import com.gekkotron.nidoo.alerts.demo.DemoAlerts
 import com.gekkotron.nidoo.alerts.media.AlertMedia
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.icons.NidooGlyph
-import com.gekkotron.nidoo.feature.alerts.R
+import com.gekkotron.nidoo.feature.alerts.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
-@DrawableRes
-internal fun demoImageRes(url: String): Int? = when (url) {
-    DemoAlerts.FRONT_DOOR_IMAGE -> R.drawable.demo_alert_front_door
-    DemoAlerts.GARDEN_IMAGE -> R.drawable.demo_alert_garden
-    DemoAlerts.GARAGE_IMAGE -> R.drawable.demo_alert_garage
+internal fun demoImageRes(url: String): DrawableResource? = when (url) {
+    DemoAlerts.FRONT_DOOR_IMAGE -> Res.drawable.demo_alert_front_door
+    DemoAlerts.GARDEN_IMAGE -> Res.drawable.demo_alert_garden
+    DemoAlerts.GARAGE_IMAGE -> Res.drawable.demo_alert_garage
     else -> null
 }
 

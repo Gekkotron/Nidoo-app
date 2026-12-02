@@ -18,17 +18,17 @@ import com.gekkotron.nidoo.alerts.media.MediaFailure
 import com.gekkotron.nidoo.alerts.media.VideoState
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.ThemeChoice
-import com.gekkotron.nidoo.feature.alerts.R
+import com.gekkotron.nidoo.feature.alerts.resources.Res
+import com.gekkotron.nidoo.feature.alerts.resources.alert_media_failed
+import com.gekkotron.nidoo.feature.alerts.resources.alert_media_gone
+import com.gekkotron.nidoo.feature.alerts.resources.alert_media_login
 import com.gekkotron.nidoo.feature.alerts.presentation.DetailState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.io.File
 import okio.Path.Companion.toPath
-import java.time.Instant
-import kotlin.time.toKotlinInstant
-import java.time.ZoneOffset
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
@@ -38,8 +38,8 @@ class AlertDetailSheetTest {
     val compose = createComposeRule()
 
     private val now = Instant.parse("2026-10-07T12:00:00Z")
-    private val camera = DemoAlerts.all(now.toKotlinInstant())[1]
-    private val alarm = DemoAlerts.all(now.toKotlinInstant())[2]
+    private val camera = DemoAlerts.all(now)[1]
+    private val alarm = DemoAlerts.all(now)[2]
     private val played = mutableListOf<Boolean>()
     private val actions = mutableListOf<AlertAction>()
     private var openedDevice = 0
@@ -50,8 +50,8 @@ class AlertDetailSheetTest {
             AlertDetailSheet(
                 state, video,
                 onPlay = { played += true }, onAction = { actions += it }, onOpenDevice = { openedDevice++ }, onDismiss = { dismissed++ },
-                playerContent = { file -> Text("player ${file.name}") },
-                zone = ZoneOffset.UTC,
+                playerContent = { path -> Text("player ${path.name}") },
+                timeZoneId = "UTC",
             )
         }
     }
@@ -159,11 +159,11 @@ class AlertDetailSheetTest {
 
     @Test
     fun `a picture error maps to its message`() {
-        assertEquals(R.string.alert_media_gone, mediaErrorRes(MediaException(MediaFailure.Gone).mediaFailure()))
-        assertEquals(R.string.alert_media_gone, mediaErrorRes(MediaException(MediaFailure.NotAllowed).mediaFailure()))
-        assertEquals(R.string.alert_media_login, mediaErrorRes(MediaException(MediaFailure.AuthFailed).mediaFailure()))
-        assertEquals(R.string.alert_media_failed, mediaErrorRes(MediaException(MediaFailure.Unavailable("x")).mediaFailure()))
-        assertEquals(R.string.alert_media_failed, mediaErrorRes(RuntimeException("decoder").mediaFailure()))
-        assertEquals(R.string.alert_media_failed, mediaErrorRes(null.mediaFailure()))
+        assertEquals(Res.string.alert_media_gone, mediaErrorRes(MediaException(MediaFailure.Gone).mediaFailure()))
+        assertEquals(Res.string.alert_media_gone, mediaErrorRes(MediaException(MediaFailure.NotAllowed).mediaFailure()))
+        assertEquals(Res.string.alert_media_login, mediaErrorRes(MediaException(MediaFailure.AuthFailed).mediaFailure()))
+        assertEquals(Res.string.alert_media_failed, mediaErrorRes(MediaException(MediaFailure.Unavailable("x")).mediaFailure()))
+        assertEquals(Res.string.alert_media_failed, mediaErrorRes(RuntimeException("decoder").mediaFailure()))
+        assertEquals(Res.string.alert_media_failed, mediaErrorRes(null.mediaFailure()))
     }
 }

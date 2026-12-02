@@ -9,7 +9,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import com.gekkotron.nidoo.designsystem.rememberNow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,8 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -30,11 +27,13 @@ import com.gekkotron.nidoo.alerts.Alert
 import com.gekkotron.nidoo.designsystem.NidooDimens
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.components.NidooCard
-import com.gekkotron.nidoo.designsystem.permissions.rememberNotificationEnabler
-import com.gekkotron.nidoo.feature.alerts.R
+import com.gekkotron.nidoo.designsystem.rememberCurrentTime
+import com.gekkotron.nidoo.feature.alerts.resources.*
 import com.gekkotron.nidoo.feature.alerts.presentation.RecentAlertsViewModel
 import kotlinx.coroutines.flow.filter
-import java.time.Instant
+import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 /** The Security tab's "Recent alerts" (push alerts spec §7.1). Stateless; [RecentAlertsRoute] feeds it. */
 @Composable
@@ -50,16 +49,16 @@ fun RecentAlertsSection(
     Column(modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(NidooDimens.gridGap)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.alerts_recent),
+                stringResource(Res.string.alerts_recent),
                 style = NidooTheme.type.label,
                 color = NidooTheme.colors.contentMuted,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.alerts_see_all)) }
+            TextButton(onClick = onSeeAll) { Text(stringResource(Res.string.alerts_see_all)) }
         }
         if (notificationsOff) NotificationsBanner(onTurnOn)
         if (alerts.isEmpty()) {
-            Text(stringResource(R.string.alerts_empty), style = NidooTheme.type.body, color = NidooTheme.colors.contentMuted)
+            Text(stringResource(Res.string.alerts_empty), style = NidooTheme.type.body, color = NidooTheme.colors.contentMuted)
         } else {
             alerts.forEach { alert -> AlertRow(alert, now, onClick = { onOpen(alert.id) }) }
         }
@@ -70,8 +69,8 @@ fun RecentAlertsSection(
 private fun NotificationsBanner(onTurnOn: () -> Unit) {
     NidooCard(Modifier.fillMaxWidth(), accent = true, minHeight = 0.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.alerts_notifications_off), style = NidooTheme.type.label, modifier = Modifier.weight(1f))
-            TextButton(onClick = onTurnOn) { Text(stringResource(R.string.alerts_turn_on)) }
+            Text(stringResource(Res.string.alerts_notifications_off), style = NidooTheme.type.label, modifier = Modifier.weight(1f))
+            TextButton(onClick = onTurnOn) { Text(stringResource(Res.string.alerts_turn_on)) }
         }
     }
 }
@@ -87,11 +86,10 @@ fun RecentAlertsEffects(snackbar: SnackbarHostState, viewModel: RecentAlertsView
         viewModel.refreshPermission()
         onPauseOrDispose {}
     }
-    val resources = LocalContext.current.resources
     LaunchedEffect(viewModel, snackbar) {
         viewModel.catchUp.filter { it > 0 }.collect { count ->
             viewModel.acknowledgeCatchUp()
-            snackbar.showSnackbar(resources.getQuantityString(R.plurals.alerts_catch_up, count, count))
+            snackbar.showSnackbar(getPluralString(Res.plurals.alerts_catch_up, count, count))
         }
     }
 }
@@ -104,9 +102,9 @@ fun RecentAlertsRoute(
     viewModel: RecentAlertsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val now by rememberNow()
+    val now by rememberCurrentTime()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val turnOn = rememberNotificationEnabler(onResult = viewModel::refreshPermission)
+    val turnOn = rememberTurnOnNotifications(onResult = viewModel::refreshPermission)
     RecentAlertsSection(state.alerts, now, state.notificationsOff, onTurnOn = turnOn, onOpen = { openId = it }, onSeeAll = onOpenAll)
     openId?.let { id -> AlertDetailRoute(id, onDismiss = { openId = null }, deviceSheet = deviceSheet) }
 }

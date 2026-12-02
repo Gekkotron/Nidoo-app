@@ -181,7 +181,7 @@ fun NidooNavHost(viewModel: AppViewModel = hiltViewModel()) {
     }
     val openHistory: (HistoryTarget) -> Unit = { push(backStack, HistoryKey(it.encode())) }
     // History closes the alert under the device sheet first (leave): a sheet left open shows over History during a back swipe and swallows it.
-    val deviceSheet: DeviceSheet = { id, dismiss, leave ->
+    val deviceSheet: DeviceSheet = { id, dismiss, leave, _ ->
         EntityControlSheet(
             id, dismiss,
             onSaveFailed = { Toast.makeText(context, R.string.device_save_failed, Toast.LENGTH_SHORT).show() },

@@ -18,9 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
-import kotlin.time.toKotlinInstant
-import java.time.ZoneOffset
+import kotlin.time.Instant
 import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
@@ -36,7 +34,7 @@ class AlertDetailScreenshotTest {
         compose.setContent {
             NidooTheme(theme) {
                 NidooBackground {
-                    AlertDetailContent(state, video, onPlay = {}, onAction = {}, onOpenDevice = {}, zone = ZoneOffset.UTC)
+                    AlertDetailContent(state, video, onPlay = {}, onAction = {}, onOpenDevice = {}, timeZoneId = "UTC")
                 }
             }
         }
@@ -45,7 +43,7 @@ class AlertDetailScreenshotTest {
 
     @Test
     fun `picture, clip button and action buttons in Night Glass`() {
-        val alert = DemoAlerts.all(now.toKotlinInstant())[2].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
+        val alert = DemoAlerts.all(now)[2].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
         val bitmap = render(ThemeChoice.NIGHT_GLASS, "alert-detail-night", DetailState.Found(alert, "garage_door"))
         assertTrue(bitmap.distinctColors() > 8)
         assertTrue(bitmap.luminanceAt(4, 4) < 0.35f)
@@ -53,21 +51,21 @@ class AlertDetailScreenshotTest {
 
     @Test
     fun `resolved alert in Ivoire`() {
-        val bitmap = render(ThemeChoice.IVOIRE, "alert-detail-warm", DetailState.Found(DemoAlerts.all(now.toKotlinInstant())[2], null))
+        val bitmap = render(ThemeChoice.IVOIRE, "alert-detail-warm", DetailState.Found(DemoAlerts.all(now)[2], null))
         assertTrue(bitmap.distinctColors() > 8)
         assertTrue(bitmap.luminanceAt(4, 4) > 0.6f)
     }
 
     @Test
     fun `gone media in Night Glass`() {
-        val alert = DemoAlerts.all(now.toKotlinInstant())[1].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
+        val alert = DemoAlerts.all(now)[1].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
         val bitmap = render(ThemeChoice.NIGHT_GLASS, "alert-detail-gone", DetailState.Found(alert, null), VideoState.Failed(com.gekkotron.nidoo.alerts.media.MediaFailure.Gone))
         assertTrue(bitmap.distinctColors() > 8)
     }
 
     @Test
     fun `chips and the media surface have a visible edge in Ivoire`() {
-        val alert = DemoAlerts.all(now.toKotlinInstant())[2].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
+        val alert = DemoAlerts.all(now)[2].copy(videoUrl = "http://192.168.1.20:5000/clip.mp4")
         val bitmap = render(ThemeChoice.IVOIRE, "alert-detail-warm-chips", DetailState.Found(alert, null), VideoState.Failed(com.gekkotron.nidoo.alerts.media.MediaFailure.Gone))
         val page = bitmap.getPixel(4, 600)
         // The text node sits inside the chip's 12 dp side padding, so the chip's left edge is ~36 px left of the text at xxhdpi.

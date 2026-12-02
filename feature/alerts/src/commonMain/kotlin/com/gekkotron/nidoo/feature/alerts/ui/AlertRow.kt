@@ -14,25 +14,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gekkotron.nidoo.alerts.Alert
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.components.NidooCard
 import com.gekkotron.nidoo.designsystem.icons.StaticIcon
-import com.gekkotron.nidoo.feature.alerts.R
-import com.gekkotron.nidoo.feature.alerts.presentation.AlertTimes
-import java.time.Instant
-import kotlin.time.toJavaInstant
+import com.gekkotron.nidoo.feature.alerts.resources.*
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 /** One alert in a list (push alerts spec §7.1): a 56 dp thumbnail or the channel glyph, title, one line of body, the time. */
 @Composable
 fun AlertRow(alert: Alert, now: Instant, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = NidooTheme.colors
-    val context = LocalContext.current
     NidooCard(modifier.fillMaxWidth().testTag("alert-${alert.id}"), onClick = onClick, minHeight = 0.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
@@ -52,9 +48,9 @@ fun AlertRow(alert: Alert, now: Instant, onClick: () -> Unit, modifier: Modifier
                 if (body.isNotBlank()) {
                     Text(body, style = NidooTheme.type.label, color = c.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val time = AlertTimes.relative(context, alert.sentAt.toJavaInstant(), now)
+                val time = alertTime(alert.sentAt, now)
                 Text(
-                    if (alert.resolved) "$time · ${stringResource(R.string.alerts_resolved)}" else time,
+                    if (alert.resolved) "$time · ${stringResource(Res.string.alerts_resolved)}" else time,
                     style = NidooTheme.type.label,
                     color = c.contentMuted,
                 )

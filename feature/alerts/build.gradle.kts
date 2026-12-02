@@ -1,5 +1,5 @@
-// Alerts on Kotlin Multiplatform (iOS spec §7.7): the ViewModels are common on Koin. The screens are still Android
-// (androidMain) until they move to common; `:core:push` and Android resources are only there for them, and go with them.
+// Alerts on Kotlin Multiplatform (iOS spec §7.7): the ViewModels (on Koin), the screens and their strings are common.
+// Only the video player (Media3 / AVPlayer), the relative time and the notification switch are split.
 plugins {
     id("nidoo.kmp.library")
     id("nidoo.kmp.compose")
@@ -8,8 +8,6 @@ plugins {
 kotlin {
     android {
         namespace = "com.gekkotron.nidoo.feature.alerts"
-        // Temporary: the Android screens still read res/values*/strings.xml.
-        androidResources { enable = true }
     }
     sourceSets {
         commonMain.dependencies {
@@ -25,8 +23,6 @@ kotlin {
             implementation(libs.coil.compose)
         }
         androidMain.dependencies {
-            // Temporary, with the Android screens: AlertChannels.nameRes.
-            implementation(project(":core:push"))
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.ui)
         }

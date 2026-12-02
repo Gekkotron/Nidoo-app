@@ -14,15 +14,15 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import java.io.File
+import okio.Path
 
-/** Inline Media3 playback of a downloaded clip (push alerts spec §6.3). The player pauses when the app stops and is released with the composable. */
+/** Media3 playback. The player pauses when the app stops and is released with the composable. */
 @Composable
-fun VideoPlayer(file: File, modifier: Modifier = Modifier) {
+actual fun VideoPlayer(path: Path, modifier: Modifier) {
     val context = LocalContext.current
-    val player = remember(file) {
+    val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(path.toFile())))
             prepare()
             playWhenReady = true
         }

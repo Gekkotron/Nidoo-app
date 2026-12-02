@@ -11,8 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.Instant
-import kotlin.time.toKotlinInstant
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
@@ -22,7 +21,7 @@ class RecentAlertsSectionTest {
     val compose = createComposeRule()
 
     private val now = Instant.parse("2026-10-07T12:00:00Z")
-    private val alerts = DemoAlerts.all(now.toKotlinInstant()).take(3)
+    private val alerts = DemoAlerts.all(now).take(3)
     private val opened = mutableListOf<String>()
     private var seeAll = 0
     private var turnedOn = 0
