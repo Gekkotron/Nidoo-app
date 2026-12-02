@@ -46,7 +46,14 @@ class DirectAlertReplies(
             inFlight.getOrPut(key) {
                 scope.async {
                     try {
-                        run(alertId, actionId, ts)
+                        try {
+                            run(alertId, actionId, ts)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // Whatever went wrong (install id, profile flow, ...), the contract is FAILED, never a throw.
+                            ReplyOutcome.FAILED
+                        }
                     } finally {
                         withContext(NonCancellable) { mutex.withLock { inFlight.remove(key) } }
                     }

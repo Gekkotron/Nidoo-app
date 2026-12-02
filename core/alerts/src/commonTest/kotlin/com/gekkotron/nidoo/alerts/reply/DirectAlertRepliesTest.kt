@@ -7,6 +7,7 @@ import com.gekkotron.nidoo.data.ProfileState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -29,10 +30,10 @@ class DirectAlertRepliesTest {
         }
     }
 
-    private fun TestScope.replies(rec: Recorder, state: ProfileState = direct) = DirectAlertReplies(
+    private fun TestScope.replies(rec: Recorder, state: ProfileState = direct, installId: suspend () -> String = { "i1" }) = DirectAlertReplies(
         publish = rec::publish,
         states = MutableStateFlow(state),
-        installId = { "i1" },
+        installId = installId,
         scope = backgroundScope,
         clock = { Instant.fromEpochSeconds(1_700_000_000) },
     )
@@ -93,5 +94,42 @@ class DirectAlertRepliesTest {
         assertEquals(ReplyOutcome.SENT, first.await())
         assertEquals(ReplyOutcome.SENT, second.await())
         assertEquals(1, rec.sent.size)
+    }
+
+    @Test
+    fun aThrowingInstallIdFails() = runTest {
+        val rec = Recorder()
+        var broken = true
+        val r = replies(rec, installId = { if (broken) throw IllegalStateException("io") else "i1" })
+        assertEquals(ReplyOutcome.FAILED, r.send("a1", "open", "Open"))
+        assertEquals(0, rec.sent.size)
+        broken = false
+        assertEquals(ReplyOutcome.SENT, r.send("a1", "open", "Open"))
+        assertEquals(1, rec.sent.size)
+    }
+
+    @Test
+    fun aSecondSendAfterCompletionPublishesAgain() = runTest {
+        val rec = Recorder()
+        val r = replies(rec)
+        assertEquals(ReplyOutcome.SENT, r.send("a1", "open", "Open"))
+        assertEquals(ReplyOutcome.SENT, r.send("a1", "open", "Open"))
+        assertEquals(2, rec.sent.size)
+    }
+
+    @Test
+    fun aCancelledCallerDoesNotCancelTheReply() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var finished = false
+        val rec = Recorder { gate.await(); finished = true }
+        val r = replies(rec)
+        val caller = launch { r.send("a1", "open", "Open") }
+        testScheduler.runCurrent()
+        assertEquals(1, rec.sent.size)
+        caller.cancel()
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(finished)
     }
 }
