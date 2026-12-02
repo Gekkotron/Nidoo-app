@@ -318,6 +318,19 @@ class NidooAppTest {
     }
 
     @Test
+    fun onHomeRootRunsOnlyOnceHomeIsTheRoot() {
+        showApp(ShellPlatform(onHomeRoot = { Text("Home root effect") }))
+        waitFor("Try the demo")
+        compose.onNodeWithText("Home root effect").assertDoesNotExist()
+        saveDirectProfile()
+        waitFor("Which room is each device in?")
+        compose.onNodeWithText("Home root effect").assertDoesNotExist()
+        finishRoomsStep()
+        waitForHome()
+        waitFor("Home root effect")
+    }
+
+    @Test
     fun licencesShowOnlyWithAReport() {
         var platform by mutableStateOf(ShellPlatform())
         compose.setContent { KoinIsolatedContext(koinApp) { NidooApp(platform) } }

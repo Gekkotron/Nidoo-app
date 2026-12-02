@@ -22,12 +22,12 @@ import com.gekkotron.nidoo.feature.voice.ui.VoiceRoute
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
+private val DefaultShellPlatform = ShellPlatform()
+
 /**
  * The app (spec §7.6): onboarding until a profile is saved, then the Rooms step for a new setup, then the platform's
  * notification step if it has one, then Home and the tabs. [platform] adds what one platform has and the other lacks.
  */
-private val DefaultShellPlatform = ShellPlatform()
-
 @Composable
 fun NidooApp(platform: ShellPlatform = DefaultShellPlatform, shell: AppShellViewModel = koinViewModel()) {
     val theme by shell.theme.collectAsStateWithLifecycle()

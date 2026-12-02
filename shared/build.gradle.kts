@@ -22,7 +22,6 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.kotlinx.serialization.json)
             implementation(project(":core:model"))
             api(project(":core:transport"))
             implementation(project(":core:demo"))
@@ -65,6 +64,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.kotlinx.serialization.json)
             implementation(project(":core:transport-testing"))
         }
         // Robolectric Compose tests of the shell: NidooApp on a test Koin graph.

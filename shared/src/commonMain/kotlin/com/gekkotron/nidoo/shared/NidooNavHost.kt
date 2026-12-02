@@ -127,7 +127,11 @@ internal fun NidooNavHost(shell: AppShellViewModel, root: NavKey, profile: Profi
                         })
                     }
                     // The root is NotificationsKey only when the platform has a step (rootFor).
-                    entry<NotificationsKey> { platform.notificationsStep!!(shell::finishNotifications) }
+                    // Null at the root is a no-op here: NidooApp closes the step it has no screen for (finishNotifications).
+                    entry<NotificationsKey> {
+                        val step = platform.notificationsStep
+                        if (step == null) LaunchedEffect(Unit) { pop(backStack, NotificationsKey) } else step(shell::finishNotifications)
+                    }
                     entry<HomeKey> {
                         // The mic shows only while Voice is on.
                         HomeRoute(
@@ -196,7 +200,11 @@ internal fun NidooNavHost(shell: AppShellViewModel, root: NavKey, profile: Profi
                         RoomOrderRoute(onAssignRooms = { push(backStack, RoomsKey) }, onBack = { pop(backStack, RoomOrderKey) })
                     }
                     // Reached only through About's row, which shows only with a report (licencesJson).
-                    entry<LicencesKey> { LicencesRoute(platform.licencesJson!!, onBack = { pop(backStack, LicencesKey) }) }
+                    entry<LicencesKey> {
+                        val licences = platform.licencesJson
+                        if (licences == null) LaunchedEffect(Unit) { pop(backStack, LicencesKey) }
+                        else LicencesRoute(licences, onBack = { pop(backStack, LicencesKey) })
+                    }
                 },
             )
         }

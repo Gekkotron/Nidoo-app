@@ -59,6 +59,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import org.junit.After
 import org.junit.Rule
@@ -71,8 +72,12 @@ import org.koin.core.parameter.parametersOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
+
+/** Thrown by the fake bridge's cleanup, which proves the hook reached it. */
+private class CleanupReached : RuntimeException()
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -137,8 +142,12 @@ class KoinBridgeTest {
         override fun videoCache() = videos
         override fun replyQueue(): ReplyQueue = stub()
         override fun entitySourceSession() = session
-        // The shell's hooks ask for these only when they run, which these tests never do.
-        override fun setUpAgainCleanup(): SetUpAgainCleanup = error("unused")
+        // The shell's hooks ask for these only when they run; the hook test counts the cleanup's and stops there.
+        var cleanupsAsked = 0
+        override fun setUpAgainCleanup(): SetUpAgainCleanup {
+            cleanupsAsked++
+            throw CleanupReached()
+        }
         override fun pushRegistrar(): PushRegistrar = error("unused")
     }
 
@@ -235,6 +244,15 @@ class KoinBridgeTest {
         koin.get<NotificationStepHook>()
         assertSame(koin.get<PendingLinks>(), koin.get<PendingLinks>())
         koin.get<AppShellViewModel>()
+    }
+
+    /** "Set up again" runs Hilt's cleanup (push and widgets) through the hook; nothing else proves the wiring. */
+    @Test
+    fun setUpAgainHookRunsHiltsCleanup() {
+        val hilt = FakeBridge()
+        startNidooKoin(app, hilt)
+        assertFailsWith<CleanupReached> { runBlocking { GlobalContext.get().get<SetUpAgainHook>().run() } }
+        assertEquals(1, hilt.cleanupsAsked)
     }
 
     @Test
