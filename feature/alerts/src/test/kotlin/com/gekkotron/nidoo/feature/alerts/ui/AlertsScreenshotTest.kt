@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.assertTrue
@@ -34,7 +35,7 @@ class AlertsScreenshotTest {
     private val today = LocalDate.of(2026, 10, 7)
 
     private fun render(theme: ThemeChoice, name: String, filter: AlertChannel?) = run {
-        val alerts = DemoAlerts.all(now).filter { filter == null || it.channel == filter }
+        val alerts = DemoAlerts.all(now.toKotlinInstant()).filter { filter == null || it.channel == filter }
         val state = AlertsUi(filter, groupByDay(alerts, ZoneOffset.UTC, today), loading = false)
         compose.setContent {
             NidooTheme(theme) {

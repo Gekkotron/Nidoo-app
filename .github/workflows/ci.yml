@@ -33,7 +33,7 @@ jobs:
               :core:source:jvmTest
               :core:data:testAndroidHostTest
               :core:connection:testAndroidHostTest
-              :core:alerts:test
+              :core:alerts:testAndroidHostTest
               :core:history:jvmTest
               :core:format:jvmTest
               :core:energy:jvmTest
@@ -167,6 +167,7 @@ jobs:
           :core:climate:iosSimulatorArm64Test
           :core:assist:iosSimulatorArm64Test
           :core:designsystem:iosSimulatorArm64Test
+          :core:alerts:iosSimulatorArm64Test
           :feature:onboarding:iosSimulatorArm64Test
           :feature:home:iosSimulatorArm64Test
           :feature:history:iosSimulatorArm64Test

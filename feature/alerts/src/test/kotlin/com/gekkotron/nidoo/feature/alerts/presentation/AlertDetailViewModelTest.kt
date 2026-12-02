@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -74,7 +75,7 @@ class AlertDetailViewModelTest {
 
     private fun alert(entityId: String? = null, videoUrl: String? = null) = Alert(
         "frigate-1", AlertChannel.CAMERA, Severity.WARNING, "Front door", "Person", null, videoUrl, entityId,
-        listOf(AlertAction("disarm", "Disarm")), "frigate", false, false, Instant.EPOCH, Instant.EPOCH,
+        listOf(AlertAction("disarm", "Disarm")), "frigate", false, false, Instant.EPOCH.toKotlinInstant(), Instant.EPOCH.toKotlinInstant(),
     )
 
     @Before

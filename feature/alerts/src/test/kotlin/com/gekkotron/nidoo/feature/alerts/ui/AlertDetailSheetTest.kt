@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 
@@ -36,8 +37,8 @@ class AlertDetailSheetTest {
     val compose = createComposeRule()
 
     private val now = Instant.parse("2026-10-07T12:00:00Z")
-    private val camera = DemoAlerts.all(now)[1]
-    private val alarm = DemoAlerts.all(now)[2]
+    private val camera = DemoAlerts.all(now.toKotlinInstant())[1]
+    private val alarm = DemoAlerts.all(now.toKotlinInstant())[2]
     private val played = mutableListOf<Boolean>()
     private val actions = mutableListOf<AlertAction>()
     private var openedDevice = 0

@@ -117,6 +117,7 @@ class NidooAppTest {
             get<EntitySourceSession>().current((get<ProfileRepository>().state.value as? ProfileState.Ready)?.profile).also { sources += it }
         }
         single { ConnectionTester { emptyFlow() } }
+        single { SetUpAgainHook {} }
         single<PlatformSettings> { VoicePlatformSettings(get(), SpeechAvailability.Status.Ready) }
         single<AssistClient> { NoAssist }
         single<AudioPlayer> { SilentPlayer }

@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
@@ -21,7 +22,7 @@ class AlertRowTest {
     val compose = createComposeRule()
 
     private val now = Instant.parse("2026-10-07T12:00:00Z")
-    private val alerts = DemoAlerts.all(now)
+    private val alerts = DemoAlerts.all(now.toKotlinInstant())
     private val clicks = mutableListOf<String>()
 
     private fun show(index: Int) = compose.setContent {

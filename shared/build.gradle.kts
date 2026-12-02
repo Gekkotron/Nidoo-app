@@ -39,6 +39,7 @@ kotlin {
             implementation(project(":core:flows"))
             implementation(project(":core:dashboards"))
             implementation(project(":core:climate"))
+            implementation(project(":core:alerts"))
             implementation(libs.cmp.navigation3.ui)
             implementation(libs.cmp.lifecycle.viewmodel.navigation3)
             implementation(project(":core:designsystem"))

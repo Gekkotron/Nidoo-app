@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import kotlin.time.toKotlinInstant
 import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
@@ -39,14 +40,14 @@ class RecentAlertsScreenshotTest {
 
     @Test
     fun `rows in Night Glass`() {
-        val bitmap = render(ThemeChoice.NIGHT_GLASS, "recent-rows-night", DemoAlerts.all(now).take(3), off = false)
+        val bitmap = render(ThemeChoice.NIGHT_GLASS, "recent-rows-night", DemoAlerts.all(now.toKotlinInstant()).take(3), off = false)
         assertTrue(bitmap.distinctColors() > 8)
         assertTrue(bitmap.luminanceAt(4, 4) < 0.35f)
     }
 
     @Test
     fun `rows with the banner in Ivoire`() {
-        val bitmap = render(ThemeChoice.IVOIRE, "recent-banner-warm", DemoAlerts.all(now).take(3), off = true)
+        val bitmap = render(ThemeChoice.IVOIRE, "recent-banner-warm", DemoAlerts.all(now.toKotlinInstant()).take(3), off = true)
         assertTrue(bitmap.distinctColors() > 8)
         assertTrue(bitmap.luminanceAt(4, 4) > 0.6f)
     }

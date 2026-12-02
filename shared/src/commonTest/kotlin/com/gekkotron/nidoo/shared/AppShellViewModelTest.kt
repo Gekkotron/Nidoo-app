@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,13 +59,24 @@ class AppShellViewModelTest {
 
     private class Shell(val profiles: ProfileRepository, val preferences: AppPreferences, val session: EntitySourceSession, val vm: AppShellViewModel, val store: ViewModelStore)
 
-    private fun TestScope.shell(): Shell {
+    /** The profile state each cleanup saw; [failure] makes it throw after recording. */
+    private class RecordingHook(var failure: Exception? = null) {
+        val seen = mutableListOf<ProfileState>()
+        lateinit var profiles: ProfileRepository
+        val hook = SetUpAgainHook {
+            seen += profiles.state.value
+            failure?.let { throw it }
+        }
+    }
+
+    private fun TestScope.shell(cleanup: RecordingHook = RecordingHook()): Shell {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val profiles = ProfileRepository.create(dir.resolve(ProfileRepository.FILE), XorSecrets, backgroundScope)
         val preferences = AppPreferences.create(dir.resolve(AppPreferences.FILE), backgroundScope)
         val session = EntitySourceSession(FakeMqttTransport(), backgroundScope)
+        cleanup.profiles = profiles
         val store = ViewModelStore()
-        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { AppShellViewModel(profiles, preferences, session) } })[AppShellViewModel::class]
+        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { AppShellViewModel(profiles, preferences, session, cleanup.hook) } })[AppShellViewModel::class]
         return Shell(profiles, preferences, session, vm, store)
     }
 
@@ -72,8 +84,8 @@ class AppShellViewModelTest {
      * Clears the ViewModel inside the test, before backgroundScope is cancelled and Main is reset: its launches on
      * DataStore's IO thread must not outlive the test and surface in the next one.
      */
-    private fun shellTest(body: suspend TestScope.(Shell) -> Unit) = runTest {
-        val s = shell()
+    private fun shellTest(cleanup: RecordingHook = RecordingHook(), body: suspend TestScope.(Shell) -> Unit) = runTest {
+        val s = shell(cleanup)
         try {
             body(s)
         } finally {
@@ -91,6 +103,37 @@ class AppShellViewModelTest {
         // reset() follows clear(), which resumes from DataStore's IO thread: wait for it in real time.
         withContext(Dispatchers.Default) { withTimeout(5.seconds) { while (s.session.peek() != null) delay(10) } }
         assertNull(s.session.peek())
+    }
+
+    @Test
+    fun setUpAgainRunsTheCleanupBeforeForgetting() {
+        val cleanup = RecordingHook()
+        shellTest(cleanup) { s ->
+            s.profiles.save(ConnectionProfile.Demo)
+            s.profiles.state.first { it is ProfileState.Ready }
+            s.vm.setUpAgain()
+            runCurrent()
+            assertEquals(ProfileState.None, s.profiles.state.first { it !is ProfileState.Ready })
+            // The hook ran once, while the profile was still there.
+            assertEquals(ConnectionProfile.Demo, assertIs<ProfileState.Ready>(cleanup.seen.single()).profile)
+        }
+    }
+
+    @Test
+    fun aFailingCleanupStillForgetsTheProfile() {
+        val cleanup = RecordingHook(failure = IllegalStateException("database gone"))
+        shellTest(cleanup) { s ->
+            s.profiles.save(ConnectionProfile.Demo)
+            s.profiles.state.first { it is ProfileState.Ready }
+            s.session.current(ConnectionProfile.Demo)
+            s.vm.setUpAgain()
+            runCurrent()
+            assertEquals(ProfileState.None, s.profiles.state.first { it !is ProfileState.Ready })
+            assertEquals(ConnectionProfile.Demo, assertIs<ProfileState.Ready>(cleanup.seen.single()).profile)
+            // reset() still runs after the failing hook: wait for it in real time.
+            withContext(Dispatchers.Default) { withTimeout(5.seconds) { while (s.session.peek() != null) delay(10) } }
+            assertNull(s.session.peek())
+        }
     }
 
     @Test

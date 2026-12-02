@@ -107,7 +107,7 @@ class AlertNotifier(
             .setColor(AlertChannels.accent(alert.channel))
             .setContentTitle(alert.title)
             .setContentText(body)
-            .setWhen(alert.sentAt.toEpochMilli())
+            .setWhen(alert.sentAt.toEpochMilliseconds())
             .setShowWhen(true)
             .setAutoCancel(true)
             .setSilent(alert.silent)

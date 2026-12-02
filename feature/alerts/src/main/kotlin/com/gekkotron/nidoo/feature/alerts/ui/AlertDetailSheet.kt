@@ -65,6 +65,7 @@ import java.io.File
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.time.toJavaInstant
 
 @StringRes
 internal fun mediaErrorRes(failure: MediaFailure): Int = when (failure) {
@@ -189,7 +190,7 @@ private fun Found(
         if (alert.resolved) InfoChip(stringResource(R.string.alerts_resolved))
     }
     Text(
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(LocalConfiguration.current.locales[0]).withZone(zone).format(alert.sentAt),
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(LocalConfiguration.current.locales[0]).withZone(zone).format(alert.sentAt.toJavaInstant()),
         style = NidooTheme.type.label,
         color = NidooTheme.colors.contentMuted,
     )

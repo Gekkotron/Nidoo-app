@@ -2,6 +2,7 @@ package com.gekkotron.nidoo
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.connection.EntitySourceSession
 import com.gekkotron.nidoo.connection.routeChoice
 import com.gekkotron.nidoo.connection.toPreference

@@ -10,7 +10,7 @@ import androidx.work.DelegatingWorkerFactory
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import com.gekkotron.nidoo.connection.HistoryWiring
+import com.gekkotron.nidoo.alerts.sync.HistoryWiring
 import com.gekkotron.nidoo.connection.PushWiring
 import com.gekkotron.nidoo.connection.VoiceWidgetSync
 import com.gekkotron.nidoo.connection.WidgetMirror

@@ -5,7 +5,7 @@ import com.gekkotron.nidoo.alerts.AlertAction
 import com.gekkotron.nidoo.alerts.AlertChannel
 import com.gekkotron.nidoo.alerts.AlertLoc
 import com.gekkotron.nidoo.alerts.Severity
-import java.time.Instant
+import kotlin.time.Instant
 
 fun testAlert(
     id: String = "frigate-1",
