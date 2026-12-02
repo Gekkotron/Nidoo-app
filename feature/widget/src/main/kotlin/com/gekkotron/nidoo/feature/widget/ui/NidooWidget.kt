@@ -112,16 +112,14 @@ class NidooWidget : GlanceAppWidget() {
 }
 
 /**
- * A tap that sends a command: queued as expedited work so it survives the broadcast's short life, and shown as pending
- * ("…") straight away so the tap is visibly taken even before the worker starts.
+ * A tap that sends a command: shown as pending ("…") straight away, then sent from here, within the broadcast's short
+ * life, instead of waiting for a background job to start. [TapSender] hands it to expedited work when it cannot go out in time.
  */
 class SendCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ID] ?: return
         val command = parameters[COMMAND]?.let(WidgetCommand::decode) ?: return
-        val component = context.widgetComponent
-        component.scheduler.send(id, command, code = null)
-        component.refresher.markPending(id)
+        context.widgetComponent.tapSender.tap(id, command)
     }
 
     companion object {

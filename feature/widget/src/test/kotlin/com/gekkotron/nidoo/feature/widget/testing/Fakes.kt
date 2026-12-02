@@ -14,9 +14,14 @@ import com.gekkotron.nidoo.model.Command
 class FakeWidgetEntities(
     var refresh: RefreshResult = RefreshResult.Failed(Failure.OFFLINE),
     var catalog: CatalogResult = CatalogResult.Failed(Failure.OFFLINE),
+    var send: suspend () -> SendResult = { SendResult.NotConfirmed },
 ) : WidgetEntities {
+    val limitsSeen = mutableListOf<SendLimits?>()
     override suspend fun refresh(ids: Set<String>) = refresh
-    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult = SendResult.NotConfirmed
+    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+        limitsSeen += limits
+        return send()
+    }
     override suspend fun catalog() = catalog
 }
 
