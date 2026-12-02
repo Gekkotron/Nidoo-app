@@ -12,12 +12,12 @@ class RelativeTimeTest {
     @Test
     fun fiveMinutesAgoInEnglish() {
         val text = relativeTime(now - 5.minutes, now, formatLocale("en-US"))
-        assertTrue("5" in text && "min" in text, text)
+        assertTrue("5 min" in text && "ago" in text, text)
     }
 
     @Test
     fun fiveMinutesAgoInFrench() {
         val text = relativeTime(now - 5.minutes, now, formatLocale("fr-FR"))
-        assertTrue("5" in text && "min" in text, text)
+        assertTrue("il y a 5 min" in text, text)
     }
 }
