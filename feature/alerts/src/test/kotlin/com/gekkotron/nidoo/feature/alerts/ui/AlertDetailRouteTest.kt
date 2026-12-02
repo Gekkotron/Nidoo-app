@@ -37,6 +37,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import okio.Path.Companion.toOkioPath
 import java.time.Instant
 import kotlin.time.toKotlinInstant
 import java.util.UUID
@@ -86,7 +87,7 @@ class AlertDetailRouteTest {
                 ),
             )
         }
-        val viewModel = AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video"), noClips), replies, source)
+        val viewModel = AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video").toOkioPath(), noClips), replies, source)
         var dismissed = 0
         compose.setContent {
             NidooTheme(ThemeChoice.NIGHT_GLASS) {

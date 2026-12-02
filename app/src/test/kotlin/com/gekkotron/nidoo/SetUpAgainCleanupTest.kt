@@ -88,7 +88,7 @@ class SetUpAgainCleanupTest {
     @After
     fun tearDown() = db.close()
 
-    private fun cleanup(publisher: TopicPublisher, imageCache: AlertImageCache = newImageCache(), videos: VideoCache = VideoCache(tmp.newFolder(), clips)): SetUpAgainCleanup {
+    private fun cleanup(publisher: TopicPublisher, imageCache: AlertImageCache = newImageCache(), videos: VideoCache = VideoCache(tmp.newFolder().toOkioPath(), clips)): SetUpAgainCleanup {
         val store = RegistrationStore.create(tmp.newFile().also { it.delete() }, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
         val registrar = PushRegistrar(targets, tokens, publisher, store, queue, { PushRegistrar.DeviceInfo("p", "en") })
         return SetUpAgainCleanup(registrar, repo, replies, imageCache, videos) { events += "dismissNotifications" }
@@ -103,7 +103,7 @@ class SetUpAgainCleanupTest {
         DemoAlerts.all(now.toKotlinInstant()).forEach { repo.upsert(it) }
         val imageCache = newImageCache().also { it.put("http://h/s.jpg", byteArrayOf(1)) }
         val videoDir = tmp.newFolder("v")
-        val videos = VideoCache(videoDir, clips).also { cache -> cache.file("a", "http://h/c.mp4").first { it is com.gekkotron.nidoo.alerts.media.VideoState.Ready } }
+        val videos = VideoCache(videoDir.toOkioPath(), clips).also { cache -> cache.file("a", "http://h/c.mp4").first { it is com.gekkotron.nidoo.alerts.media.VideoState.Ready } }
         val sent = mutableListOf<Triple<String, String, Boolean>>()
         cleanup({ topic, payload, retain -> sent += Triple(topic, payload.decodeToString(), retain); Result.success(Unit) }, imageCache, videos).run()
 
@@ -140,7 +140,7 @@ class SetUpAgainCleanupTest {
         }
         val store = RegistrationStore.create(tmp.newFile().also { it.delete() }, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
         val registrar = PushRegistrar(targets, throwing, TopicPublisher { _, _, _ -> throw IOException("broker down") }, store, queue, { PushRegistrar.DeviceInfo("p", "en") })
-        SetUpAgainCleanup(registrar, repo, replies, newImageCache(), VideoCache(tmp.newFolder(), clips)) { throw IllegalStateException("no notification service") }.run()
+        SetUpAgainCleanup(registrar, repo, replies, newImageCache(), VideoCache(tmp.newFolder().toOkioPath(), clips)) { throw IllegalStateException("no notification service") }.run()
         assertTrue(repo.all(null).first().isEmpty())
         assertTrue("cancelReplies" in events)
     }
@@ -150,7 +150,7 @@ class SetUpAgainCleanupTest {
         val store = RegistrationStore.create(tmp.newFile().also { it.delete() }, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
         val registrar = PushRegistrar(targets, tokens, TopicPublisher { _, _, _ -> Result.success(Unit) }, store, queue, { PushRegistrar.DeviceInfo("p", "en") })
         SetUpAgainCleanup(
-            registrar, repo, replies, newImageCache(), VideoCache(tmp.newFolder(), clips),
+            registrar, repo, replies, newImageCache(), VideoCache(tmp.newFolder().toOkioPath(), clips),
             resetWidgets = { events += "resetWidgets" },
         ) { throw IllegalStateException("no notification service") }.run()
         assertEquals("resetWidgets", events.last())

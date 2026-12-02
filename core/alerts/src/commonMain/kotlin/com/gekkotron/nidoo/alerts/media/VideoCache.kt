@@ -1,17 +1,20 @@
 package com.gekkotron.nidoo.alerts.media
 
-import android.content.Context
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
+import okio.FileSystem
+import okio.Path
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.time.Clock
 
 sealed interface VideoState {
     data class Downloading(val read: Long, val total: Long?) : VideoState {
@@ -19,30 +22,35 @@ sealed interface VideoState {
         val fraction: Float? get() = total?.takeIf { it > 0 }?.let { (read.toFloat() / it).coerceIn(0f, 1f) }
     }
 
-    data class Ready(val file: File) : VideoState
+    data class Ready(val path: Path) : VideoState
 
     data class Failed(val failure: MediaFailure) : VideoState
 }
 
 /** Clips downloaded before playback: LRU by access time under [capBytes], [clipLimit] per clip (spec §6.3). */
 class VideoCache(
-    private val dir: File,
+    private val dir: Path,
     private val source: MediaSource,
     private val capBytes: Long = 200L * 1024 * 1024,
     private val clipLimit: Long = 25L * 1024 * 1024,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    private val locks = ConcurrentHashMap<String, Mutex>()
+    private val fs = FileSystem.SYSTEM
+    private val locksGuard = SynchronizedObject()
+    private val locks = HashMap<String, Mutex>()
+
+    private fun lockFor(name: String): Mutex = synchronized(locksGuard) { locks.getOrPut(name) { Mutex() } }
 
     /** Emits `Downloading` updates, then `Ready` (also at once on a hit) or `Failed`. */
     fun file(alertId: String, url: String): Flow<VideoState> = channelFlow {
-        val target = withContext(io) { fileFor(alertId, url) }
+        val target = fileFor(alertId, url)
         if (withContext(io) { touch(target) }) {
             send(VideoState.Ready(target))
             return@channelFlow
         }
         // One download per clip: a second collector waits, then finds the finished file.
-        locks.getOrPut(target.name) { Mutex() }.withLock {
+        lockFor(target.name).withLock {
             if (withContext(io) { touch(target) }) {
                 send(VideoState.Ready(target))
                 return@channelFlow
@@ -65,46 +73,47 @@ class VideoCache(
 
     /** Deletes every clip ("Set up again"). */
     fun clear() {
-        dir.listFiles()?.forEach { it.delete() }
+        fs.listOrNull(dir)?.forEach { runCatching { fs.delete(it) } }
     }
 
-    private fun fileFor(alertId: String, url: String): File {
-        dir.mkdirs()
+    private fun fileFor(alertId: String, url: String): Path {
         val safe = alertId.replace(UNSAFE, "_").take(64)
-        return File(dir, "$safe-${sha1(url).take(8)}.mp4")
+        return dir / "$safe-${url.encodeUtf8().sha1().hex().take(8)}.mp4"
     }
 
     /** True for a complete clip; it also becomes the most recently used. */
-    private fun touch(file: File): Boolean = file.isFile && file.length() > 0 && file.setLastModified(System.currentTimeMillis())
+    private fun touch(path: Path): Boolean {
+        val meta = fs.metadataOrNull(path) ?: return false
+        return meta.isRegularFile && (meta.size ?: 0) > 0 && setLastModified(path, now())
+    }
 
-    private fun store(target: File, bytes: ByteArray) {
-        val part = File(target.parentFile, target.name + ".part")
+    private fun store(target: Path, bytes: ByteArray) {
+        fs.createDirectories(dir)
+        val part = dir / (target.name + ".part")
         try {
-            part.writeBytes(bytes)
-            if (!part.renameTo(target)) error("could not move the clip into place")
+            fs.write(part) { write(bytes) }
+            fs.atomicMove(part, target)
         } finally {
-            part.delete()
+            runCatching { fs.delete(part) }
         }
         evict(keep = target)
     }
 
-    private fun evict(keep: File) {
-        val clips = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4") }?.sortedBy { it.lastModified() }.orEmpty().toMutableList()
-        var total = clips.sumOf { it.length() }
-        for (clip in clips) {
+    private fun evict(keep: Path) {
+        val clips = fs.listOrNull(dir).orEmpty()
+            .filter { it.name.endsWith(".mp4") }
+            .mapNotNull { path -> fs.metadataOrNull(path)?.takeIf { it.isRegularFile }?.let { Triple(path, it.lastModifiedAtMillis ?: 0L, it.size ?: 0L) } }
+            .sortedBy { it.second }
+        var total = clips.sumOf { it.third }
+        for ((clip, _, size) in clips) {
             if (total <= capBytes) break
             if (clip == keep) continue
-            total -= clip.length()
-            clip.delete()
+            total -= size
+            runCatching { fs.delete(clip) }
         }
     }
 
-    private fun sha1(text: String): String =
-        MessageDigest.getInstance("SHA-1").digest(text.encodeToByteArray()).joinToString("") { "%02x".format(it) }
-
-    companion object {
-        private val UNSAFE = Regex("[^A-Za-z0-9._-]")
-
-        fun create(context: Context, source: MediaSource): VideoCache = VideoCache(context.cacheDir.resolve("alerts/video"), source)
+    private companion object {
+        val UNSAFE = Regex("[^A-Za-z0-9._-]")
     }
 }

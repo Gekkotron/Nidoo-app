@@ -37,6 +37,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import okio.Path.Companion.toOkioPath
 import java.time.Instant
 import kotlin.time.toKotlinInstant
 import java.util.UUID
@@ -91,7 +92,7 @@ class AlertDetailViewModelTest {
         db.close()
     }
 
-    private fun vm() = AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video"), clipSource), replies, source)
+    private fun vm() = AlertDetailViewModel(repo, VideoCache(File(tmp.root, "video").toOkioPath(), clipSource), replies, source)
 
     @Test
     fun `an alert in Room is Found with its matching device`(): Unit = runTest(dispatcher) {

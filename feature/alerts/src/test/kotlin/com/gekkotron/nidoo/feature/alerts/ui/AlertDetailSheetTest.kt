@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import okio.Path.Companion.toPath
 import java.time.Instant
 import kotlin.time.toKotlinInstant
 import java.time.ZoneOffset
@@ -152,7 +153,7 @@ class AlertDetailSheetTest {
 
     @Test
     fun `a ready clip hands its file to the player`() {
-        show(withClip(), VideoState.Ready(File("abc.mp4")))
+        show(withClip(), VideoState.Ready("abc.mp4".toPath()))
         compose.onNodeWithText("player abc.mp4").assertExists()
     }
 

@@ -212,7 +212,7 @@ private fun MediaBlock(alert: Alert, video: VideoState?, onPlay: () -> Unit, pla
         contentAlignment = Alignment.Center,
     ) {
         if (video is VideoState.Ready) {
-            playerContent(video.file)
+            playerContent(video.path.toFile())
             return@Box
         }
         // A clip that is gone or refused leaves only the message, on its own surface: no picture underneath.

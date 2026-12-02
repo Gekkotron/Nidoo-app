@@ -8,14 +8,14 @@ import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.db.alertDatabase
 import com.gekkotron.nidoo.alerts.media.AlertImageCache
-import com.gekkotron.nidoo.alerts.media.AlertMediaFetcher
-import com.gekkotron.nidoo.alerts.media.AlertMediaKeyer
 import com.gekkotron.nidoo.alerts.media.FrigateAuth
 import com.gekkotron.nidoo.alerts.media.MediaFetcher
 import com.gekkotron.nidoo.alerts.media.MediaRoutes
 import com.gekkotron.nidoo.alerts.media.MediaSource
 import com.gekkotron.nidoo.alerts.media.VideoCache
 import com.gekkotron.nidoo.alerts.media.alertImageCache
+import com.gekkotron.nidoo.alerts.media.alertImageLoader
+import com.gekkotron.nidoo.alerts.media.videoCache
 import com.gekkotron.nidoo.alerts.media.currentFrigateConfig
 import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.alerts.sync.HistoryWiring
@@ -94,7 +94,7 @@ object AlertsModule {
 
     @Provides
     @Singleton
-    fun videoCache(@ApplicationContext context: Context, source: MediaSource): VideoCache = VideoCache.create(context, source)
+    fun clipCache(@ApplicationContext context: Context, source: MediaSource): VideoCache = videoCache(context, source)
 
     /** One loader, the shared disk cache, and the fetcher for `AlertMedia` only (spec §6.3). */
     @Provides
@@ -102,13 +102,3 @@ object AlertsModule {
     fun imageLoader(@ApplicationContext context: Context, source: MediaSource, cache: AlertImageCache): ImageLoader =
         alertImageLoader(context, source, cache)
 }
-
-/** The app's Coil loader: `AlertMedia` is keyed by URL and fetched through [source], both backed by [cache]'s disk cache. */
-fun alertImageLoader(context: Context, source: MediaSource, cache: AlertImageCache): ImageLoader =
-    ImageLoader.Builder(context)
-        .diskCache(cache.diskCache)
-        .components {
-            add(AlertMediaKeyer)
-            add(AlertMediaFetcher.Factory(source, cache))
-        }
-        .build()
