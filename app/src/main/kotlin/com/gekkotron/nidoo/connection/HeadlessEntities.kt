@@ -26,12 +26,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -75,6 +78,9 @@ class HeadlessEntities(
 ) : WidgetEntities {
     private val mutex = Mutex()
 
+    /** The headless refresh under way, if any: a send cancels it rather than wait behind it. */
+    @Volatile private var refreshing: Job? = null
+
     /** A limited send, until the publish is claimed, can still be given up; once claimed it went out and is never sent again. */
     private enum class Phase { WAITING, SENDING, ABANDONED }
 
@@ -90,11 +96,25 @@ class HeadlessEntities(
             val complete = (source as? MqttDiscoverySource)?.hasSettled?.value ?: true
             return RefreshResult.Ok(source.entities.value, source.states().first(), complete, historyEnabled(readyProfile()), areas = source.areas.value)
         }
-        val session = session(save = true) { source, history ->
-            awaitLiveOrSettled(source, ids)
-            withTimeoutOrNull(settleBudget) { source.hasSettled.first { it } }
-            RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
-        }
+        val session = coroutineScope {
+            val job = async {
+                session(save = true) { source, history ->
+                    awaitLiveOrSettled(source, ids)
+                    withTimeoutOrNull(settleBudget) { source.hasSettled.first { it } }
+                    RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
+                }
+            }
+            refreshing = job
+            try {
+                job.await()
+            } catch (e: CancellationException) {
+                // Our own caller cancelled: pass it on. Otherwise a send took the session over.
+                currentCoroutineContext().ensureActive()
+                null
+            } finally {
+                if (refreshing === job) refreshing = null
+            }
+        } ?: return RefreshResult.Preempted
         return when (session) {
             is Session.Ok -> session.value
             is Session.Failed -> RefreshResult.Failed(session.reason)
@@ -138,8 +158,10 @@ class HeadlessEntities(
     }
 
     /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
-    private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> =
-        session(save = true) { source, history ->
+    private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> {
+        // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
+        refreshing?.cancel()
+        return session(save = true) { source, history ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
             // Sent at once, not after discovery settles (seconds on a house whose states are not retained): listening
@@ -148,6 +170,7 @@ class HeadlessEntities(
             sendOn(source, id, command, history, claim) { log("widget send $id: published +${started.ms()}ms") }
                 .also { log("widget send $id: ${it::class.simpleName} +${started.ms()}ms") }
         }
+    }
 
     private fun Session<SendResult>.toResult(onFailure: (Failure) -> SendResult): SendResult = when (this) {
         is Session.Ok -> value
