@@ -5,6 +5,8 @@ import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.SecretStore
 import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.NotificationStepHook
+import com.gekkotron.nidoo.shared.PendingLinks
 import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.testing.FakeMqttTransport
@@ -59,11 +61,13 @@ class SharedModuleTest {
         single { EntitySourceSession(FakeMqttTransport(), scope) }
         factory<EntitySource> { get<EntitySourceSession>().current(null) }
         single { SetUpAgainHook {} }
+        single { NotificationStepHook {} }
     }
 
     @Test
     fun sharedModuleResolvesItsViewModels() {
         val app = koinApplication { modules(platform, sharedModule) }.also { koinApp = it }
         viewModels += app.koin.get<AppShellViewModel>()
+        app.koin.get<PendingLinks>()
     }
 }

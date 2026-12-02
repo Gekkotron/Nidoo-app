@@ -19,14 +19,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * The iOS app's root state (the Android `AppViewModel` without push, links or presence): the saved profile picks the
- * screen, the stored theme styles it, and "Set up again" returns to onboarding.
+ * The shell's root state: the saved profile picks the screen, the stored theme styles it, a tapped notification or widget
+ * waits in [pendingLink] until the host shows it, and "Set up again" returns to onboarding.
  */
 class AppShellViewModel(
     private val profiles: ProfileRepository,
     preferences: AppPreferences,
     private val sources: EntitySourceSession,
     private val cleanup: SetUpAgainHook,
+    private val links: PendingLinks,
+    private val notificationStep: NotificationStepHook,
 ) : ViewModel() {
     val profile: StateFlow<ProfileState> = profiles.state
 
@@ -39,18 +41,30 @@ class AppShellViewModel(
     val route: StateFlow<Route?> =
         combine(profiles.state, profiles.route, ::routeChoice).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** A notification or widget tap waiting for the host to show it (push alerts spec §7.3, widgets spec §2.3). */
+    val pendingLink: StateFlow<AppLink?> = links.link
+
     /** Rebuilds the transport for the new route; the discovery source and the house on screen stay. */
     fun setRoute(route: Route) {
         viewModelScope.launch { profiles.setRoute(route.toPreference()) }
     }
 
+    /** The host showed (or dropped) [link]; a newer link that arrived meanwhile stays pending. */
+    fun linkOpened(link: AppLink) = links.opened(link)
+
     fun finishRooms() {
         viewModelScope.launch { profiles.finishRooms() }
     }
 
-    /** iOS has no push (spec §3), so the notification step is closed without being shown. */
+    /** The notification step was answered, skipped, or not shown: leave it, then run the platform's hook (push alerts spec §7.5). */
     fun finishNotifications() {
-        viewModelScope.launch { profiles.finishNotifications() }
+        viewModelScope.launch {
+            try {
+                profiles.finishNotifications()
+            } finally {
+                notificationStep.run() // a failed write must not skip the hook (Android registers for push)
+            }
+        }
     }
 
     /**

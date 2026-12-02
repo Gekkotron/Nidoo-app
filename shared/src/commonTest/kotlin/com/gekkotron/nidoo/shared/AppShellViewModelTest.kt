@@ -20,7 +20,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -57,7 +59,17 @@ class AppShellViewModelTest {
         override fun decrypt(cipher: ByteArray) = encrypt(cipher)
     }
 
-    private class Shell(val profiles: ProfileRepository, val preferences: AppPreferences, val session: EntitySourceSession, val vm: AppShellViewModel, val store: ViewModelStore)
+    private class Shell(
+        val profiles: ProfileRepository,
+        val preferences: AppPreferences,
+        val session: EntitySourceSession,
+        val links: PendingLinks,
+        val vm: AppShellViewModel,
+        val store: ViewModelStore,
+    )
+
+    /** How many times the notification step's hook ran (it runs on DataStore's IO thread). */
+    private val stepRuns = MutableStateFlow(0)
 
     /** The profile state each cleanup saw; [failure] makes it throw after recording. */
     private class RecordingHook(var failure: Exception? = null) {
@@ -75,9 +87,11 @@ class AppShellViewModelTest {
         val preferences = AppPreferences.create(dir.resolve(AppPreferences.FILE), backgroundScope)
         val session = EntitySourceSession(FakeMqttTransport(), backgroundScope)
         cleanup.profiles = profiles
+        val links = PendingLinks()
+        val step = NotificationStepHook { stepRuns.update { it + 1 } }
         val store = ViewModelStore()
-        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { AppShellViewModel(profiles, preferences, session, cleanup.hook) } })[AppShellViewModel::class]
-        return Shell(profiles, preferences, session, vm, store)
+        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { AppShellViewModel(profiles, preferences, session, cleanup.hook, links, step) } })[AppShellViewModel::class]
+        return Shell(profiles, preferences, session, links, vm, store)
     }
 
     /**
@@ -148,6 +162,31 @@ class AppShellViewModelTest {
         assertIs<ProfileState.Ready>(s.profiles.state.first { it is ProfileState.Ready && it.notificationsPending })
         s.vm.finishNotifications()
         assertFalse((s.profiles.state.first { it is ProfileState.Ready && !it.notificationsPending } as ProfileState.Ready).notificationsPending)
+    }
+
+    @Test
+    fun finishNotificationsRunsTheStepHook() = shellTest { s ->
+        s.profiles.save(ConnectionProfile.Direct(LocalBroker("broker.local")))
+        s.profiles.state.first { it is ProfileState.Ready && it.notificationsPending }
+        s.vm.finishNotifications()
+        s.profiles.state.first { it is ProfileState.Ready && !it.notificationsPending }
+        // The hook runs in the finally after the write, which resumes from DataStore's IO thread: wait for it in real time.
+        withContext(Dispatchers.Default) { withTimeout(5.seconds) { stepRuns.first { it > 0 } } }
+        assertEquals(1, stepRuns.value)
+    }
+
+    @Test
+    fun linkOpenedClearsOnlyThatLink() = shellTest { s ->
+        val first = AppLink.Alert("a1")
+        val second = AppLink.Settings()
+        s.links.open(first)
+        assertEquals(first, s.vm.pendingLink.value)
+        s.links.open(second)
+        // The host landed the first link after a newer one arrived: the newer one is kept.
+        s.vm.linkOpened(first)
+        assertEquals(second, s.vm.pendingLink.value)
+        s.vm.linkOpened(second)
+        assertNull(s.vm.pendingLink.value)
     }
 
     @Test
