@@ -12,6 +12,12 @@ fun interface WidgetUpdater {
     suspend fun updateAll()
 }
 
+/**
+ * What a send left behind. [DONE]: the tile is settled, confirmed or failed. [NOT_SENT]: nothing went out and the tile is
+ * still pending, so the command may be sent again. [UNSETTLED]: it went out and the tile is still pending, waiting for a refresh.
+ */
+enum class SendOutcome { DONE, NOT_SENT, UNSETTLED }
+
 /** The refresh and command logic behind the workers (widgets spec §3.4); workers stay thin so this is testable without WorkManager. */
 class WidgetRefresher(
     private val entities: WidgetEntities,
@@ -20,9 +26,10 @@ class WidgetRefresher(
     private val updater: WidgetUpdater,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun refresh() {
+    /** False when a tap took the session over: nothing changed, and the refresh should be run again. */
+    suspend fun refresh(): Boolean {
         val ids = configs.allIds()
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return true
         when (val result = entities.refresh(ids)) {
             is RefreshResult.Ok -> snapshots.update { snap ->
                 val tiles = ids.mapNotNull { id ->
@@ -31,9 +38,10 @@ class WidgetRefresher(
                 snap.copy(tiles = tiles, link = LinkStatus.FRESH, lastFresh = now())
             }
             is RefreshResult.Failed -> snapshots.update { it.copy(link = result.reason.toLink()) }
-            RefreshResult.Preempted -> Unit
+            RefreshResult.Preempted -> return false
         }
         updater.updateAll()
+        return true
     }
 
     /** Shows the tile as pending ("…") and redraws; called on the tap itself and again when the command work starts. */
@@ -46,21 +54,26 @@ class WidgetRefresher(
         updater.updateAll()
     }
 
-    /** [code] goes into the command only; it is never written to the snapshot. */
-    suspend fun send(id: String, command: WidgetCommand, code: String?) {
+    /** [code] goes into the command only; it is never written to the snapshot. [limits] make it a direct try from a tap. */
+    suspend fun send(id: String, command: WidgetCommand, code: String?, limits: SendLimits? = null): SendOutcome {
         markPending(id)
-        val result = entities.send(id, command.toCommand(code))
+        val result = entities.send(id, command.toCommand(code), limits)
+        // The tile stays pending: either the background job sends it, or a refresh shows what the house answered.
+        if (result == SendResult.NotSent) return SendOutcome.NOT_SENT
+        if (result == SendResult.Sent) return SendOutcome.UNSETTLED
         snapshots.update { snap ->
             when (result) {
                 is SendResult.Confirmed -> {
                     val tile = TileMapper.map(result.entity, result.state, snap.tiles[id], result.historyEnabled, complete = false)
                     if (tile == null) snap else snap.copy(tiles = snap.tiles + (id to tile), link = LinkStatus.FRESH, lastFresh = now())
                 }
-                SendResult.NotConfirmed, SendResult.NotSent, SendResult.Sent -> snap.markFailed(id)
+                SendResult.NotConfirmed -> snap.markFailed(id)
+                SendResult.NotSent, SendResult.Sent -> snap
                 is SendResult.Failed -> snap.markFailed(id).copy(link = result.reason.toLink())
             }
         }
         updater.updateAll()
+        return SendOutcome.DONE
     }
 
     /** The command could not be sent at all (its code was lost): show "!" on the tile. */

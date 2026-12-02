@@ -22,6 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import kotlin.time.toKotlinInstant
@@ -40,8 +41,10 @@ class WidgetRefresherTest {
     ) : WidgetEntities {
         val sent = mutableListOf<Pair<String, Command>>()
         override suspend fun refresh(ids: Set<String>) = refresh
+        val limitsSeen = mutableListOf<SendLimits?>()
         override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
             sent += id to command
+            limitsSeen += limits
             return send()
         }
         override suspend fun catalog(): CatalogResult = CatalogResult.Failed(Failure.OFFLINE)
@@ -137,5 +140,53 @@ class WidgetRefresherTest {
         refresher(e).send("a", WidgetCommand.Disarm, "1234")
         assertEquals(Command.Disarm("1234"), e.sent.single().second)
         assertFalse(snaps.flow.value.toString().contains("1234"))
+    }
+
+    @Test
+    fun a_preempted_refresh_changes_nothing_and_reports_false() = runTest {
+        val before = WidgetSnapshot(tiles = mapOf("s" to kettleTile), link = LinkStatus.FRESH, lastFresh = 7)
+        snaps.flow.value = before
+        assertFalse(refresher(FakeEntities(RefreshResult.Preempted)).refresh())
+        assertEquals(before, snaps.flow.value)
+        assertEquals(0, updates)
+    }
+
+    @Test
+    fun a_refresh_that_ran_reports_true_whether_it_reached_the_house_or_not() = runTest {
+        assertTrue(refresher(FakeEntities(RefreshResult.Ok(mapOf("s" to sw), mapOf("s" to on(true)), true, false))).refresh())
+        assertTrue(refresher(FakeEntities(RefreshResult.Failed(Failure.OFFLINE))).refresh())
+    }
+
+    @Test
+    fun not_sent_leaves_the_tile_pending_and_the_link_alone() = runTest {
+        snaps.flow.value = WidgetSnapshot(tiles = mapOf("s" to kettleTile), link = LinkStatus.FRESH)
+        val outcome = refresher(FakeEntities(send = { SendResult.NotSent })).send("s", WidgetCommand.Toggle, null, SendLimits.TAP)
+        assertEquals(SendOutcome.NOT_SENT, outcome)
+        assertEquals(TileStatus.PENDING, snaps.flow.value.tiles["s"]?.status)
+        assertEquals(LinkStatus.FRESH, snaps.flow.value.link)
+    }
+
+    @Test
+    fun sent_but_unconfirmed_leaves_the_tile_pending() = runTest {
+        snaps.flow.value = WidgetSnapshot(tiles = mapOf("s" to kettleTile))
+        val outcome = refresher(FakeEntities(send = { SendResult.Sent })).send("s", WidgetCommand.Toggle, null, SendLimits.TAP)
+        assertEquals(SendOutcome.UNSETTLED, outcome)
+        assertEquals(TileStatus.PENDING, snaps.flow.value.tiles["s"]?.status)
+    }
+
+    @Test
+    fun a_settled_send_is_done_whatever_the_answer() = runTest {
+        snaps.flow.value = WidgetSnapshot(tiles = mapOf("s" to kettleTile))
+        assertEquals(SendOutcome.DONE, refresher(FakeEntities(send = { SendResult.Confirmed(sw, on(false, 2_000), false) })).send("s", WidgetCommand.Toggle, null))
+        assertEquals(SendOutcome.DONE, refresher(FakeEntities()).send("s", WidgetCommand.Toggle, null))
+        assertEquals(SendOutcome.DONE, refresher(FakeEntities(send = { SendResult.Failed(Failure.AUTH_FAILED) })).send("s", WidgetCommand.Toggle, null))
+    }
+
+    @Test
+    fun send_passes_the_limits_through() = runTest {
+        val e = FakeEntities()
+        refresher(e).send("s", WidgetCommand.Toggle, null, SendLimits.TAP)
+        refresher(e).send("s", WidgetCommand.Toggle, null)
+        assertEquals(listOf(SendLimits.TAP, null), e.limitsSeen)
     }
 }
