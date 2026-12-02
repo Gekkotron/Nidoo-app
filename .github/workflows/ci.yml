@@ -74,7 +74,7 @@ jobs:
               :feature:security:testAndroidHostTest
               :feature:automations:testAndroidHostTest
               :feature:settings:testAndroidHostTest
-              :feature:alerts:test
+              :feature:alerts:testAndroidHostTest
               :feature:widget:test
               :feature:controls:test
               :feature:voice:testAndroidHostTest

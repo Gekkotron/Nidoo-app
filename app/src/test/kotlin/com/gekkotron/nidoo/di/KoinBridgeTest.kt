@@ -4,6 +4,13 @@ import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.room.Room
+import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.db.AlertDatabase
+import com.gekkotron.nidoo.alerts.media.Media
+import com.gekkotron.nidoo.alerts.media.MediaSource
+import com.gekkotron.nidoo.alerts.media.VideoCache
+import com.gekkotron.nidoo.alerts.sync.HistorySync
 import com.gekkotron.nidoo.assist.AssistClient
 import com.gekkotron.nidoo.climate.ClimateRepository
 import com.gekkotron.nidoo.connection.ConnectionTester
@@ -13,6 +20,9 @@ import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.SecretStore
 import com.gekkotron.nidoo.data.create
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertDetailViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.AlertsViewModel
+import com.gekkotron.nidoo.feature.alerts.presentation.RecentAlertsViewModel
 import com.gekkotron.nidoo.feature.automations.presentation.AutomationsViewModel
 import com.gekkotron.nidoo.feature.energy.presentation.EnergyViewModel
 import com.gekkotron.nidoo.feature.history.presentation.HistoryViewModel
@@ -33,6 +43,7 @@ import com.gekkotron.nidoo.history.EnergyHistory
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.push.PushStatus
 import com.gekkotron.nidoo.push.PushStatusSource
+import com.gekkotron.nidoo.push.ReplyQueue
 import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.MqttTransport
@@ -42,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import okio.Path.Companion.toOkioPath
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +117,19 @@ class KoinBridgeTest {
         }
         override fun pushStatus(): PushStatusSource = push
         override fun assistClient(): AssistClient = stub()
+        val alertDb = Room.inMemoryDatabaseBuilder(app, AlertDatabase::class.java).allowMainThreadQueries().build()
+        val alerts = AlertRepository(alertDb.alerts())
+        val historySync = HistorySync(emptyFlow(), alerts)
+        val videos = VideoCache(
+            folder.newFolder().toOkioPath(),
+            object : MediaSource {
+                override suspend fun bytes(url: String, maxBytes: Long, onProgress: (Long, Long?) -> Unit) = Result.success(Media(ByteArray(0), "video/mp4"))
+            },
+        )
+        override fun alertRepository() = alerts
+        override fun historySync() = historySync
+        override fun videoCache() = videos
+        override fun replyQueue(): ReplyQueue = stub()
     }
 
     @Test
@@ -169,6 +194,16 @@ class KoinBridgeTest {
         koin.get<SecurityViewModel>()
         koin.get<AutomationsViewModel>()
         koin.get<VoiceViewModel>()
+    }
+
+    /** Alerts' three ViewModels come from Koin too, built from Hilt's repository, sync and cache. */
+    @Test
+    fun alertViewModelsResolve() {
+        startNidooKoin(app, FakeBridge(liveSource = true))
+        val koin = GlobalContext.get()
+        koin.get<AlertsViewModel>()
+        koin.get<RecentAlertsViewModel>()
+        koin.get<AlertDetailViewModel>()
     }
 
     /** EnergyHistory reads an unscoped EntitySource, so each one asks Hilt again instead of pinning the first. */
