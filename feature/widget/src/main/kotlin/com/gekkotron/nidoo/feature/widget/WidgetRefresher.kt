@@ -31,6 +31,7 @@ class WidgetRefresher(
                 snap.copy(tiles = tiles, link = LinkStatus.FRESH, lastFresh = now())
             }
             is RefreshResult.Failed -> snapshots.update { it.copy(link = result.reason.toLink()) }
+            RefreshResult.Preempted -> Unit
         }
         updater.updateAll()
     }
@@ -55,7 +56,7 @@ class WidgetRefresher(
                     val tile = TileMapper.map(result.entity, result.state, snap.tiles[id], result.historyEnabled, complete = false)
                     if (tile == null) snap else snap.copy(tiles = snap.tiles + (id to tile), link = LinkStatus.FRESH, lastFresh = now())
                 }
-                SendResult.NotConfirmed -> snap.markFailed(id)
+                SendResult.NotConfirmed, SendResult.NotSent, SendResult.Sent -> snap.markFailed(id)
                 is SendResult.Failed -> snap.markFailed(id).copy(link = result.reason.toLink())
             }
         }

@@ -3,6 +3,7 @@ package com.gekkotron.nidoo.feature.widget.testing
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.feature.widget.model.WidgetCommand
@@ -15,7 +16,7 @@ class FakeWidgetEntities(
     var catalog: CatalogResult = CatalogResult.Failed(Failure.OFFLINE),
 ) : WidgetEntities {
     override suspend fun refresh(ids: Set<String>) = refresh
-    override suspend fun send(id: String, command: Command): SendResult = SendResult.NotConfirmed
+    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult = SendResult.NotConfirmed
     override suspend fun catalog() = catalog
 }
 

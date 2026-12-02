@@ -10,6 +10,7 @@ import com.gekkotron.nidoo.feature.controls.ControlsSession
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.model.Bindings
@@ -48,7 +49,7 @@ private class FakeEntities : WidgetEntities {
 
     override suspend fun refresh(ids: Set<String>) = refreshResult
 
-    override suspend fun send(id: String, command: Command): SendResult {
+    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
         sent += id to command
         return gate.await()
     }

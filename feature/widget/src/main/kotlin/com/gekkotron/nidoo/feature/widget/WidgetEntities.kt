@@ -4,6 +4,8 @@ import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 enum class Failure { OFFLINE, AUTH_FAILED, NOT_CONFIGURED }
 
@@ -12,6 +14,16 @@ sealed interface RefreshResult {
     data class Ok(val entities: Map<String, Entity>, val states: Map<String, EntityState>, val complete: Boolean, val historyEnabled: Boolean, val areas: List<Area> = emptyList()) : RefreshResult
 
     data class Failed(val reason: Failure) : RefreshResult
+
+    /** A tap took the session over: nothing was learned, change nothing. */
+    data object Preempted : RefreshResult
+}
+
+/** Time limits of a direct try from a tap. [sendBy]: the publish is claimed by then, else [SendResult.NotSent]. [total]: the whole try. */
+data class SendLimits(val sendBy: Duration, val total: Duration) {
+    companion object {
+        val TAP = SendLimits(sendBy = 5.seconds, total = 8.seconds)
+    }
 }
 
 sealed interface SendResult {
@@ -20,6 +32,12 @@ sealed interface SendResult {
     data object NotConfirmed : SendResult
 
     data class Failed(val reason: Failure) : SendResult
+
+    /** Gave up before publishing: nothing went out, so sending again is safe. Only returned when limits were given. */
+    data object NotSent : SendResult
+
+    /** Published, but the limits ran out before the confirmation. Never send again. Only returned when limits were given. */
+    data object Sent : SendResult
 }
 
 sealed interface CatalogResult {
@@ -32,7 +50,8 @@ sealed interface CatalogResult {
 interface WidgetEntities {
     suspend fun refresh(ids: Set<String>): RefreshResult
 
-    suspend fun send(id: String, command: Command): SendResult
+    /** With [limits] (a tap sent from the tap itself), may also answer [SendResult.NotSent] or [SendResult.Sent]. */
+    suspend fun send(id: String, command: Command, limits: SendLimits? = null): SendResult
 
     /** Every entity, for the picker: live, else fresh from the broker, else from the cache when offline. */
     suspend fun catalog(): CatalogResult

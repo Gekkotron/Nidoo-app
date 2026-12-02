@@ -40,7 +40,7 @@ class WidgetRefresherTest {
     ) : WidgetEntities {
         val sent = mutableListOf<Pair<String, Command>>()
         override suspend fun refresh(ids: Set<String>) = refresh
-        override suspend fun send(id: String, command: Command): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
             sent += id to command
             return send()
         }

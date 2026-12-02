@@ -6,6 +6,7 @@ import com.gekkotron.nidoo.feature.controls.model.ControlStatus
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.model.Area
@@ -59,7 +60,7 @@ class ControlsSessionTest {
             return refreshResult
         }
 
-        override suspend fun send(id: String, command: Command): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
             val call = Sent(id, command)
             sent += call
             return call.result.await()

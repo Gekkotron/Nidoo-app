@@ -62,6 +62,8 @@ class ControlsSession(
             val stamps = ids.associateWith { sends[it] ?: 0L }
             fun stale(id: String) = (sends[id] ?: 0L) != stamps[id] || busy(id)
             when (val result = entities.refresh(ids)) {
+                // A widget tap took the shared session over: the controls keep what they show.
+                RefreshResult.Preempted -> Unit
                 is RefreshResult.Ok -> refreshed(ids, result).forEach { if (!stale(it.id)) show(it) }
                 is RefreshResult.Failed -> {
                     val status = ControlMapper.status(result.reason)
@@ -89,7 +91,8 @@ class ControlsSession(
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 val outcome = when (val result = entities.send(id, ControlMapper.command(model, action))) {
                     is SendResult.Confirmed -> ControlMapper.model(result.entity, result.state, emptyList()).copy(zone = model.zone)
-                    SendResult.NotConfirmed -> model.copy(status = ControlStatus.NO_RESPONSE)
+                    // NotSent and Sent only answer a send with limits, which this session never gives.
+                    SendResult.NotConfirmed, SendResult.NotSent, SendResult.Sent -> model.copy(status = ControlStatus.NO_RESPONSE)
                     is SendResult.Failed -> model.copy(status = ControlMapper.status(result.reason))
                 }
                 remember(outcome)

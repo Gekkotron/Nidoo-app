@@ -8,6 +8,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.feature.widget.WidgetRefresher
@@ -35,7 +36,7 @@ class WidgetCommandWorkerTest {
     private val sent = mutableListOf<Command>()
     private val entities = object : WidgetEntities {
         override suspend fun refresh(ids: Set<String>) = RefreshResult.Failed(Failure.OFFLINE)
-        override suspend fun send(id: String, command: Command): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
             sent += command
             return SendResult.NotConfirmed
         }

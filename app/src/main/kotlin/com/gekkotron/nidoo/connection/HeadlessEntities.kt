@@ -8,6 +8,7 @@ import com.gekkotron.nidoo.data.effectiveHistoryUrl
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.model.Command
@@ -88,7 +89,7 @@ class HeadlessEntities(
         }
     }
 
-    override suspend fun send(id: String, command: Command): SendResult {
+    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
         live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
         val session = session(save = true) { source, history ->
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
