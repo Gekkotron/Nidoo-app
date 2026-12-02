@@ -22,24 +22,31 @@ import com.gekkotron.nidoo.transport.ManagedTransport
 import com.gekkotron.nidoo.transport.MqttTransport
 import com.gekkotron.nidoo.transport.TransportSpec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * The widget's door to the house (widgets spec §3.3): the live source when the app is connected, otherwise a short
@@ -62,9 +69,14 @@ class HeadlessEntities(
     /** Settling needs live traffic then a 2 s quiet window that each new replayed topic restarts: about 4 s on a small house. */
     private val settleBudget: Duration = 6.seconds,
     private val confirmBudget: Duration = 7.seconds,
+    /** Step timings of a send, for reading the lag off a phone's log. */
+    private val log: (String) -> Unit = {},
     private val context: CoroutineContext = Dispatchers.IO,
 ) : WidgetEntities {
     private val mutex = Mutex()
+
+    /** A limited send, until the publish is claimed, can still be given up; once claimed it went out and is never sent again. */
+    private enum class Phase { WAITING, SENDING, ABANDONED }
 
     private sealed interface Session<out T> {
         data class Ok<T>(val value: T) : Session<T>
@@ -90,19 +102,59 @@ class HeadlessEntities(
     }
 
     override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+        val started = TimeSource.Monotonic.markNow()
         live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
-        val session = session(save = true) { source, history ->
+        if (limits == null) return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        return coroutineScope {
+            val phase = AtomicReference(Phase.WAITING)
+            val claimed = CompletableDeferred<Unit>()
+            val work = async {
+                headlessSend(id, command, started) { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
+            }
+            // Gives the send up unless its publish was already claimed. Nothing went out before the claim, so giving up
+            // then is safe and the caller may send again; after it, the command is out and must never be sent twice.
+            fun wentOut(): Boolean {
+                phase.compareAndSet(Phase.WAITING, Phase.ABANDONED)
+                return phase.get() == Phase.SENDING
+            }
+            val finished = withTimeoutOrNull(limits.total) {
+                val early = withTimeoutOrNull(limits.sendBy) {
+                    select {
+                        work.onJoin { }
+                        claimed.onAwait { }
+                    }
+                }
+                if (early == null && !wentOut()) null else work.await()
+            }
+            if (finished == null) {
+                val sent = wentOut()
+                work.cancelAndJoin()
+                log("widget send $id: ${if (sent) "sent, unconfirmed" else "not sent"} +${started.ms()}ms")
+                return@coroutineScope if (sent) SendResult.Sent else SendResult.NotSent
+            }
+            // Offline before the publish is "not sent"; after it, the command went out and only its answer is missing.
+            finished.toResult { if (it == Failure.OFFLINE) (if (wentOut()) SendResult.NotConfirmed else SendResult.NotSent) else SendResult.Failed(it) }
+        }
+    }
+
+    /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
+    private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> =
+        session(save = true) { source, history ->
+            log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
             // Sent at once, not after discovery settles (seconds on a house whose states are not retained): listening
             // first is enough, since the store never takes a late retained replay of the old value as the answer.
             source.subscribeStatesNow()
-            sendOn(source, id, command, history)
+            sendOn(source, id, command, history, claim) { log("widget send $id: published +${started.ms()}ms") }
+                .also { log("widget send $id: ${it::class.simpleName} +${started.ms()}ms") }
         }
-        return when (session) {
-            is Session.Ok -> session.value
-            is Session.Failed -> SendResult.Failed(session.reason)
-        }
+
+    private fun Session<SendResult>.toResult(onFailure: (Failure) -> SendResult): SendResult = when (this) {
+        is Session.Ok -> value
+        is Session.Failed -> onFailure(reason)
     }
+
+    private fun TimeMark.ms(): Long = elapsedNow().inWholeMilliseconds
 
     override suspend fun catalog(): CatalogResult {
         live()?.let { return CatalogResult.Ok(it.entities.value.values.toList(), it.areas.value) }
@@ -131,7 +183,14 @@ class HeadlessEntities(
     }
 
     /** Sends, then waits for the tracker to confirm (a state echo) or to report a failure. */
-    private suspend fun sendOn(source: EntitySource, id: String, command: Command, history: Boolean): SendResult = coroutineScope {
+    private suspend fun sendOn(
+        source: EntitySource,
+        id: String,
+        command: Command,
+        history: Boolean,
+        claim: () -> Boolean = { true },
+        onPublished: () -> Unit = {},
+    ): SendResult = coroutineScope {
         val failed = MutableStateFlow(false)
         // Subscribed before sending: commandFailures does not replay.
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -140,7 +199,9 @@ class HeadlessEntities(
         }
         try {
             val sentAt = source.states().first()[id]?.lastUpdate
+            if (!claim()) return@coroutineScope SendResult.NotSent
             if (source.send(id, command) is CommandResult.Rejected) return@coroutineScope SendResult.NotConfirmed
+            onPublished()
             // Nothing pending right after an accepted send: no prediction to confirm (a button press) or an optimistic
             // entity confirmed on the spot. The publish went out, so that is the confirmation.
             val after = source.states().first()[id]
