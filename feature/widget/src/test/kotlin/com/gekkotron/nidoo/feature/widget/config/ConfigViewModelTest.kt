@@ -57,6 +57,25 @@ class ConfigViewModelTest {
     }
 
     @Test
+    fun rows_that_share_a_name_say_what_tells_them_apart() = runTest {
+        // A Zigbee2MQTT two-channel meter: every unnamed sensor is called after the device.
+        fun meter(objectId: String, unit: String?) = Entity("m_$objectId", null, "powers/grid_solar", Kind.SENSOR, null, unit, null, Capabilities(), B, area = "living", objectId = objectId)
+        val vm = vm(CatalogResult.Ok(listOf(meter("power_b", "W"), meter("energy_produced_a", "kWh"), meter("power_a", "W"), e("a", "Kettle")), areas))
+        assertEquals(
+            listOf("Kettle" to null, "powers/grid_solar" to "Energy produced a · kWh", "powers/grid_solar" to "Power a · W", "powers/grid_solar" to "Power b · W"),
+            vm.state.value.rows.map { it.name to it.detail },
+        )
+        vm.search("power b")
+        assertEquals(listOf("m_power_b"), vm.state.value.rows.map { it.id })
+    }
+
+    @Test
+    fun a_shared_name_with_nothing_to_tell_apart_has_no_detail() = runTest {
+        val vm = vm(CatalogResult.Ok(listOf(e("a", "Lamp"), e("b", "Lamp")), areas))
+        assertEquals(listOf(null, null), vm.state.value.rows.map { it.detail })
+    }
+
+    @Test
     fun hidden_and_folded_entities_are_not_offered() = runTest {
         val hidden = e("h", "Hidden").copy(ui = UiOverride(hidden = true))
         val folded = e("f", "Moving").copy(partOf = "a")

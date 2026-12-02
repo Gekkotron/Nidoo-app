@@ -113,7 +113,7 @@ private fun Picker(
                 val id = state.selected[index]
                 ListItem(
                     headlineContent = { Text(byId[id]?.name ?: id) },
-                    supportingContent = byId[id]?.let { row -> { Text(row.areaName) } },
+                    supportingContent = byId[id]?.let { row -> { Text(listOfNotNull(row.detail, row.areaName).joinToString(" · ")) } },
                     trailingContent = {
                         val up = stringResource(R.string.widget_config_move_up)
                         val down = stringResource(R.string.widget_config_move_down)
@@ -142,6 +142,7 @@ private fun Picker(
             items(rows, key = { "row-${it.id}" }) { row ->
                 ListItem(
                     headlineContent = { Text(row.name) },
+                    supportingContent = row.detail?.let { detail -> { Text(detail) } },
                     leadingContent = { Checkbox(checked = row.id in state.selected, onCheckedChange = null) },
                     modifier = Modifier.clickable { onToggle(row.id) },
                 )

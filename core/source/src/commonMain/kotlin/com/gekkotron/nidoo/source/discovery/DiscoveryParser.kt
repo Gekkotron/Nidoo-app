@@ -131,6 +131,7 @@ object DiscoveryParser {
             name = names.name,
             deviceName = names.deviceName,
             label = names.label,
+            objectId = objectId,
             kind = kind,
             deviceClass = b.str("device_class"),
             unit = b.str("unit_of_measurement"),
