@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Catches the history up from the retained `nidoo/push/history` message; it never posts a notification (spec §6.2). */
 class HistorySync(
@@ -26,6 +28,27 @@ class HistorySync(
 
     /** Alerts that arrived through history and have not been announced yet ("*n* alerts arrived while you were offline"). */
     val catchUp: StateFlow<Int> = _catchUp.asStateFlow()
+
+    // One lock for the gate and the writes: forget() waits for a message in progress, and a later one sees it closed.
+    private val lock = Mutex()
+    private var active = true
+
+    /**
+     * Opens or closes the gate. Closed, [handle] drops every message: the previous house's retained history
+     * can still arrive after "Set up again", and must not refill the alerts.
+     */
+    suspend fun setActive(active: Boolean) {
+        lock.withLock { this.active = active }
+    }
+
+    /** "Set up again": closes the gate, then empties the history and the counter. Only the next [setActive] reopens it. */
+    suspend fun forget() {
+        lock.withLock {
+            active = false
+            repository.reset()
+            _catchUp.value = 0
+        }
+    }
 
     fun acknowledge() {
         _catchUp.value = 0
@@ -50,7 +73,12 @@ class HistorySync(
      * replaying history after a (re)subscribe) counts as "arrived while you were offline"; a live republish
      * does not. Returns how many alerts were counted.
      */
-    suspend fun handle(payload: String, retained: Boolean = true): Int {
+    suspend fun handle(payload: String, retained: Boolean = true): Int = lock.withLock {
+        if (!active) return@withLock 0
+        apply(payload, retained)
+    }
+
+    private suspend fun apply(payload: String, retained: Boolean): Int {
         val alerts = AlertParser.parseHistory(payload) ?: run {
             log("the history message is not a JSON array")
             return 0

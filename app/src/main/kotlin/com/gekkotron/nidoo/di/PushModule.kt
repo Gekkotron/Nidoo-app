@@ -5,9 +5,9 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import com.gekkotron.nidoo.SetUpAgainCleanup
 import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.AlertsCleanup
 import com.gekkotron.nidoo.alerts.media.AlertImageCache
 import com.gekkotron.nidoo.alerts.media.MediaSource
-import com.gekkotron.nidoo.alerts.media.VideoCache
 import com.gekkotron.nidoo.connection.ProfilePushTargets
 import com.gekkotron.nidoo.connection.PushWiring
 import com.gekkotron.nidoo.connection.oneShotSpec
@@ -87,14 +87,12 @@ object PushModule {
     fun setUpAgainCleanup(
         @ApplicationContext context: Context,
         registrar: PushRegistrar,
-        repository: AlertRepository,
         replies: ReplyQueue,
-        images: AlertImageCache,
-        videos: VideoCache,
+        alerts: AlertsCleanup,
         widgetSnapshots: WidgetSnapshotStore,
         widgetUpdater: WidgetUpdater,
     ): SetUpAgainCleanup = SetUpAgainCleanup(
-        registrar, repository, replies, images, videos,
+        registrar, replies, alerts,
         resetWidgets = {
             widgetSnapshots.resetForSetUp()
             widgetUpdater.updateAll()

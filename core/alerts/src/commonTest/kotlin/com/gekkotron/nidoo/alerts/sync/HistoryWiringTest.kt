@@ -43,6 +43,22 @@ class HistoryWiringTest {
         assertEquals(listOf(setOf(PushTopics.HISTORY)), extras)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun wiringActivatesTheSyncBeforeSubscribing() = runTest {
+        val states = MutableStateFlow<ProfileState>(ProfileState.Ready(ConnectionProfile.Direct(LocalBroker("192.168.1.91"))))
+        val calls = mutableListOf<String>()
+        val wiring = HistoryWiring(
+            states, { calls += "extra($it)" }, HistorySync(emptyFlow(), AlertRepository(UnusedDao)), backgroundScope,
+            setActive = { calls += "active($it)" },
+        )
+        wiring.start()
+        runCurrent()
+        states.value = ProfileState.None
+        runCurrent()
+        assertEquals(listOf("active(true)", "extra([${PushTopics.HISTORY}])", "active(false)", "extra([])"), calls)
+    }
+
     /** The sync above reads no message, so it never touches the store. */
     private object UnusedDao : AlertDao() {
         override suspend fun receivedAtOf(id: String): Long? = error("unused")

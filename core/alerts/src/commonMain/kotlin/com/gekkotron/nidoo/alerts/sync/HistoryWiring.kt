@@ -19,6 +19,8 @@ class HistoryWiring(
     private val setExtra: suspend (Set<String>) -> Unit,
     private val sync: HistorySync,
     private val scope: CoroutineScope,
+    /** Called before [setExtra], so the gate is open when the first retained message arrives. */
+    private val setActive: suspend (Boolean) -> Unit = sync::setActive,
 ) {
     private val started = atomic(false)
 
@@ -26,6 +28,9 @@ class HistoryWiring(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         sync.start(scope)
-        scope.launch { states.map(::historyFilters).distinctUntilChanged().collect { setExtra(it) } }
+        scope.launch { states.map(::historyFilters).distinctUntilChanged().collect {
+            setActive(it.isNotEmpty())
+            setExtra(it)
+        } }
     }
 }

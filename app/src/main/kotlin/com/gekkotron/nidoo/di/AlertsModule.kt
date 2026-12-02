@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import coil3.ImageLoader
 import com.gekkotron.nidoo.alerts.AlertRepository
+import com.gekkotron.nidoo.alerts.AlertsCleanup
 import com.gekkotron.nidoo.alerts.demo.DemoAlertSeeder
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.db.alertDatabase
@@ -95,6 +96,10 @@ object AlertsModule {
     @Provides
     @Singleton
     fun clipCache(@ApplicationContext context: Context, source: MediaSource): VideoCache = videoCache(context, source)
+
+    @Provides
+    @Singleton
+    fun alertsCleanup(history: HistorySync, images: AlertImageCache, videos: VideoCache): AlertsCleanup = AlertsCleanup(history, images, videos)
 
     /** One loader, the shared disk cache, and the fetcher for `AlertMedia` only (spec §6.3). */
     @Provides
