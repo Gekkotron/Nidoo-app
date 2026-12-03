@@ -259,8 +259,9 @@ private fun Tile(tile: TileSnapshot?, state: WidgetUiState, actions: WidgetActio
         else -> {
             val locale = context.resources.configuration.locales[0]
             val value = TileText.of(context, tile.value, locale)
-            // A stale value says when it was last live, so a cached tile is not read as the current state.
-            val at = if (tile.isStale(state.now)) tile.updatedAt else state.lastFresh?.takeIf { showTime }
+            // A stale value says when it was last live, so a cached tile is not read as the current state. The refresh
+            // time of a one-row widget is never later than the value itself: a refresh that heard nothing keeps the value.
+            val at = if (tile.isStale(state.now)) tile.updatedAt else state.lastFresh?.takeIf { showTime }?.let { minOf(it, tile.updatedAt ?: it) }
             val since = at?.let { TileText.since(it, state.now, locale) }
             since?.let { "$value · $it" } ?: value
         }

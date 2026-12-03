@@ -15,6 +15,8 @@ class WidgetComponent(
     val refresher: WidgetRefresher,
     /** Whether the opt-in voice assistant is on; the widget shows its mic only then. */
     val voiceEnabled: Flow<Boolean> = flowOf(false),
+    /** Sends a tile's tap; the app passes one that logs its timings. */
+    val tapSender: TapSender = TapSender(refresher, scheduler),
 )
 
 interface WidgetComponentProvider {

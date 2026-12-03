@@ -358,6 +358,18 @@ class DiscoveryParserTest {
     }
 
     @Test
+    fun `the object id is kept, since unnamed entities of one device share its name`() {
+        // Zigbee2MQTT publishes a meter's channels with "name": null: only the object id tells power A from power B.
+        fun meter(objectId: String) = single(
+            "homeassistant/sensor/0xa4/$objectId/config",
+            """{"state_topic":"z/m","unique_id":"0xa4_${objectId}_zigbee2mqtt","name":null,"device_class":"power","unit_of_measurement":"W",
+                "device":{"identifiers":["0xa4"],"name":"powers/grid_solar"}}""",
+        ).entity
+        assertEquals(meter("power_a").name, meter("power_b").name)
+        assertEquals("power_a" to "power_b", meter("power_a").objectId to meter("power_b").objectId)
+    }
+
+    @Test
     fun `json light effects and colour modes`() {
         val e = single("homeassistant/light/0x1051dbfffe1a4058/light/config", fixture("zigled_light.json")).entity
         assertEquals(listOf("solid", "breathe", "comet", "wipe", "sparkle", "rainbow", "candle", "fire_1d", "plasma_2d"), e.capabilities.effects)

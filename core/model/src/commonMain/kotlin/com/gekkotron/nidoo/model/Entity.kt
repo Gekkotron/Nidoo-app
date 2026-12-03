@@ -58,4 +58,9 @@ data class Entity(
     val label: String? = null,
     /** The kind as discovered, which picks the MQTT mapper; differs from [kind] only when the user shows a switch as a light. */
     val protocolKind: Kind = kind,
+    /**
+     * The entity's object id as discovered (e.g. "power_a"). A device's unnamed entities all take the device's name
+     * (Zigbee2MQTT publishes a meter's channels with no name), so this is what still tells them apart.
+     */
+    val objectId: String? = null,
 )

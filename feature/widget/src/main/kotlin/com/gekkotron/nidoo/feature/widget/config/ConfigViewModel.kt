@@ -9,6 +9,7 @@ import com.gekkotron.nidoo.feature.widget.model.WidgetConfig
 import com.gekkotron.nidoo.feature.widget.store.WidgetConfigStore
 import com.gekkotron.nidoo.feature.widget.work.WidgetScheduler
 import com.gekkotron.nidoo.model.AlarmMode
+import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.Kind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class PickerRow(val id: String, val name: String, val areaName: String, val kind: Kind, val alarmModes: Set<AlarmMode>)
+data class PickerRow(
+    val id: String,
+    val name: String,
+    val areaName: String,
+    val kind: Kind,
+    val alarmModes: Set<AlarmMode>,
+    /** What tells this row apart from others of the same name ("Power a · W"); null when its name is its own. */
+    val detail: String? = null,
+)
 
 data class ConfigUiState(
     val loading: Boolean = true,
@@ -54,10 +63,13 @@ class ConfigViewModel(
                 is CatalogResult.Ok -> {
                     val order = result.areas.mapIndexed { i, area -> area.id to i }.toMap()
                     val names = result.areas.associate { it.id to it.name }
-                    val rows = result.entities
-                        .filter { !it.ui.hidden && it.partOf == null && it.kind != Kind.VACUUM } // no vacuum tiles (vacuum spec)
-                        .sortedWith(compareBy({ order[it.area] ?: Int.MAX_VALUE }, { it.name.lowercase() }))
-                        .map { PickerRow(it.uniqueId, it.name, names[it.area] ?: it.area, it.kind, it.capabilities.alarmModes) }
+                    val offered = result.entities.filter { !it.ui.hidden && it.partOf == null && it.kind != Kind.VACUUM } // no vacuum tiles (vacuum spec)
+                    // A device's unnamed entities all carry its name: nine rows called "powers/grid_solar" cannot be told apart.
+                    val shared = offered.groupingBy { it.name.lowercase() }.eachCount().filterValues { it > 1 }.keys
+                    val rows = offered
+                        .map { PickerRow(it.uniqueId, it.name, names[it.area] ?: it.area, it.kind, it.capabilities.alarmModes, if (it.name.lowercase() in shared) detailOf(it) else null) to it.area }
+                        .sortedWith(compareBy({ order[it.second] ?: Int.MAX_VALUE }, { it.first.name.lowercase() }, { it.first.detail.orEmpty().lowercase() }))
+                        .map { it.first }
                     _state.update { it.copy(loading = false, rows = rows, allRows = rows, selected = existing?.uniqueIds.orEmpty(), armMode = existing?.armMode) }
                 }
                 is CatalogResult.Failed -> _state.update {
@@ -74,7 +86,9 @@ class ConfigViewModel(
     }
 
     fun search(query: String) = _state.update { s ->
-        val rows = if (query.isBlank()) s.allRows else s.allRows.filter { it.name.contains(query, ignoreCase = true) || it.areaName.contains(query, ignoreCase = true) }
+        val rows = if (query.isBlank()) s.allRows else s.allRows.filter {
+            it.name.contains(query, ignoreCase = true) || it.areaName.contains(query, ignoreCase = true) || it.detail?.contains(query, ignoreCase = true) == true
+        }
         s.copy(query = query, rows = rows)
     }
 
@@ -102,4 +116,10 @@ class ConfigViewModel(
         scheduler.refreshNow()
         return true
     }
+}
+
+/** "power_a" and "W" → "Power a · W": the object id read as words, then the unit. Null when the entity carries neither. */
+private fun detailOf(entity: Entity): String? {
+    val words = entity.objectId?.replace('_', ' ')?.trim()?.replaceFirstChar { it.uppercase() }?.takeIf { it.isNotEmpty() }
+    return listOfNotNull(words, entity.unit?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
 }

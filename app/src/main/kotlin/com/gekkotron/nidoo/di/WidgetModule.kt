@@ -1,6 +1,7 @@
 package com.gekkotron.nidoo.di
 
 import android.content.Context
+import android.util.Log
 import androidx.work.WorkManager
 import com.gekkotron.nidoo.connection.EntitySourceSession
 import com.gekkotron.nidoo.connection.HeadlessEntities
@@ -12,6 +13,7 @@ import com.gekkotron.nidoo.data.ConnectionProfile
 import com.gekkotron.nidoo.data.EntityCache
 import com.gekkotron.nidoo.data.ProfileRepository
 import com.gekkotron.nidoo.data.ProfileState
+import com.gekkotron.nidoo.feature.widget.TapSender
 import com.gekkotron.nidoo.feature.widget.WidgetComponent
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.feature.widget.WidgetRefresher
@@ -58,6 +60,9 @@ object WidgetStoreModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object WidgetModule {
+    /** `adb logcat -s NidooWidget` shows how long each step of a tap took. */
+    private const val LOG_TAG = "NidooWidget"
+
     @Provides
     @Singleton
     fun widgetScheduler(@ApplicationContext context: Context): WidgetScheduler = WorkManagerWidgetScheduler { WorkManager.getInstance(context) }
@@ -81,6 +86,7 @@ object WidgetModule {
         live = { if (active.link.value is LinkState.Connected) session.peek() else null },
         foreground = { active.link.value is LinkState.Connected },
         cache = cache,
+        log = { Log.d(LOG_TAG, it) },
         // A session is too short to care about network switches.
         transports = { spec, scope -> androidTransportFactory(scope, emptyFlow(), http).create(spec) },
     )
@@ -99,7 +105,10 @@ object WidgetModule {
         scheduler: WidgetScheduler,
         refresher: WidgetRefresher,
         preferences: AppPreferences,
-    ): WidgetComponent = WidgetComponent(entities, configs, snapshots, scheduler, refresher, preferences.voiceEnabled.map { it ?: false })
+    ): WidgetComponent = WidgetComponent(
+        entities, configs, snapshots, scheduler, refresher, preferences.voiceEnabled.map { it ?: false },
+        tapSender = TapSender(refresher, scheduler, log = { Log.d(LOG_TAG, it) }),
+    )
 
     @Provides
     @Singleton

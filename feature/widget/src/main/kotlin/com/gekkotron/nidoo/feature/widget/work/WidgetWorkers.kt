@@ -13,11 +13,11 @@ import com.gekkotron.nidoo.feature.widget.model.TileSnapshot
 import com.gekkotron.nidoo.feature.widget.model.WidgetCommand
 
 class WidgetRefreshWorker(context: Context, params: WorkerParameters, private val refresher: WidgetRefresher) : CoroutineWorker(context, params) {
-    /** Always success: an unreachable house is shown in the footer, and the next period retries (no retry storm). */
-    override suspend fun doWork(): Result {
-        refresher.refresh()
-        return Result.success()
-    }
+    /**
+     * Success even when the house is unreachable: that is shown in the footer, and the next period retries (no retry
+     * storm). Only a refresh that a tap took over is retried, since it never got to run.
+     */
+    override suspend fun doWork(): Result = if (refresher.refresh()) Result.success() else Result.retry()
 }
 
 class WidgetCommandWorker(

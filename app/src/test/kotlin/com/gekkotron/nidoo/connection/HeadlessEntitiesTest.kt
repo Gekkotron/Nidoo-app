@@ -8,6 +8,7 @@ import com.gekkotron.nidoo.data.RoutePreference
 import com.gekkotron.nidoo.feature.widget.CatalogResult
 import com.gekkotron.nidoo.feature.widget.Failure
 import com.gekkotron.nidoo.feature.widget.RefreshResult
+import com.gekkotron.nidoo.feature.widget.SendLimits
 import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Bindings
@@ -28,6 +29,7 @@ import com.gekkotron.nidoo.transport.TransportSpec
 import com.gekkotron.nidoo.transport.testing.FakeManagedTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,11 +40,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinInstant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -307,6 +312,171 @@ class HeadlessEntitiesTest {
         val result = h.entities.refresh(setOf(switchId)) as RefreshResult.Ok
         assertTrue(result.complete)
         assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 5_000)
+    }
+
+    private val tap = SendLimits(sendBy = 5.seconds, total = 8.seconds)
+
+    @Test
+    fun a_limited_send_that_cannot_connect_in_time_is_not_sent() = runTest {
+        val h = harness(connect = { it.fake.setLink(LinkState.Connecting) })
+        assertEquals(SendResult.NotSent, h.entities.send(switchId, Command.TurnOff, tap))
+        assertTrue(h.transports.single().closed)
+        assertTrue(h.transports.single().fake.published.isEmpty())
+        assertEquals(5_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun a_limited_send_to_an_entity_not_seen_by_the_deadline_is_not_sent() = runTest {
+        val h = harness(connect = { it.fake.setLink(LinkState.Connected(TransportMode.DIRECT)) })
+        assertEquals(SendResult.NotSent, h.entities.send(switchId, Command.TurnOff, tap))
+        assertTrue(h.transports.single().fake.published.isEmpty())
+        assertEquals(5_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun a_limited_send_that_published_without_an_echo_in_time_is_sent() = runTest {
+        val h = nonRetainedHarness(echo = false)
+        // Shorter than the source's own wait for an answer, which would settle it as "not confirmed".
+        assertEquals(SendResult.Sent, h.entities.send(switchId, Command.TurnOn(), SendLimits(sendBy = 1.seconds, total = 2.seconds)))
+        assertEquals(1, h.transports.single().fake.published.size)
+        assertTrue(h.transports.single().closed)
+        assertEquals(2_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun a_limited_send_with_an_echo_is_confirmed() = runTest {
+        val result = nonRetainedHarness(echo = true).entities.send(switchId, Command.TurnOn(), tap)
+        assertTrue("$result", result is SendResult.Confirmed)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 200)
+    }
+
+    @Test
+    fun rejected_credentials_stay_auth_failed_under_limits() = runTest {
+        val h = harness(connect = { it.fake.setLink(LinkState.Offline(LinkState.Offline.REJECTED)) })
+        assertEquals(SendResult.Failed(Failure.AUTH_FAILED), h.entities.send(switchId, Command.TurnOff, tap))
+    }
+
+    @Test
+    fun an_unlimited_send_to_a_silent_broker_is_offline_as_before() = runTest {
+        val h = harness(connect = { it.fake.setLink(LinkState.Connecting) })
+        assertEquals(SendResult.Failed(Failure.OFFLINE), h.entities.send(switchId, Command.TurnOff))
+        assertEquals(10_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun a_live_source_ignores_the_limits() = runTest {
+        val h = harness(live = FakeLiveSource(entity(switchId)))
+        val result = h.entities.send(switchId, Command.TurnOff, SendLimits(sendBy = 0.seconds, total = 0.seconds))
+        assertTrue("$result", result is SendResult.Confirmed)
+        assertTrue(h.transports.isEmpty())
+    }
+
+    @Test
+    fun a_claimed_send_is_never_reported_not_sent() = runTest {
+        // The entity shows up exactly when the deadline falls: whichever side wins, "not sent" and a publish never go together.
+        val h = harness(connect = { t ->
+            t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+            backgroundScope.launch {
+                delay(5_000)
+                t.fake.deliver(configTopic, config)
+            }
+        })
+        val result = h.entities.send(switchId, Command.TurnOff, tap)
+        val published = h.transports.single().fake.published.size
+        if (result == SendResult.NotSent) assertEquals(0, published) else assertEquals(1, published)
+    }
+
+    @Test
+    fun a_send_preempts_a_running_refresh() = runTest {
+        val h = nonRetainedHarness(echo = true) // the refresh takes seconds to settle
+        val refresh = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent() // the refresh holds the session
+        val send = async { h.entities.send(switchId, Command.TurnOn()) }
+        assertEquals(RefreshResult.Preempted, refresh.await())
+        val sent = send.await()
+        assertTrue("$sent", sent is SendResult.Confirmed)
+        // The refresh's connection was closed before the send's opened.
+        assertEquals(listOf(true), h.closedBeforeNext)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 200)
+    }
+
+    @Test
+    fun a_preempted_refresh_never_saves_the_cache() = runTest {
+        val h = nonRetainedHarness(echo = false)
+        val refresh = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        val send = async { h.entities.send(switchId, Command.TurnOn(), SendLimits(sendBy = 1.seconds, total = 2.seconds)) }
+        assertEquals(RefreshResult.Preempted, refresh.await())
+        send.await()
+        assertEquals(0, h.cache.saves)
+    }
+
+    @Test
+    fun a_send_never_preempts_another_send() = runTest {
+        val h = nonRetainedHarness(echo = true)
+        val first = async { h.entities.send(switchId, Command.TurnOn()) }
+        runCurrent()
+        val second = async { h.entities.send(switchId, Command.TurnOff) }
+        assertTrue(first.await() is SendResult.Confirmed)
+        assertTrue(second.await() is SendResult.Confirmed)
+        assertEquals(listOf("ON", "OFF"), h.transports.flatMap { it.fake.publishedStrings() }.map { it.second })
+        assertEquals(listOf(true), h.closedBeforeNext)
+    }
+
+    @Test
+    fun cancelling_the_caller_of_a_refresh_still_cancels_it() = runTest {
+        val h = nonRetainedHarness(echo = false)
+        val job = launch { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+        assertTrue(h.transports.single().closed)
+    }
+
+    @Test
+    fun a_send_preempts_a_running_refresh_and_the_one_queued_behind_it() = runTest {
+        // The periodic refresh runs, the refresh button queued a second one, then a tile is tapped.
+        val h = nonRetainedHarness(echo = true)
+        val running = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        val queued = async { h.entities.refresh(setOf(switchId)) }
+        runCurrent()
+        val send = async { h.entities.send(switchId, Command.TurnOn()) }
+        assertEquals(RefreshResult.Preempted, running.await())
+        assertEquals(RefreshResult.Preempted, queued.await())
+        assertTrue(send.await() is SendResult.Confirmed)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 200)
+    }
+
+    @Test
+    fun on_real_threads_not_sent_and_a_publish_never_go_together() {
+        // The entity shows up around the deadline, on real threads, so the claim and the give-up genuinely race.
+        repeat(200) { round ->
+            val made = mutableListOf<FakeManagedTransport>()
+            val entities = HeadlessEntities(
+                profile = { ProfileState.Ready(profile) },
+                route = { RoutePreference.AUTO },
+                installId = { "abcd-ef01-2345" },
+                live = { null },
+                foreground = { false },
+                cache = MemoryCache(),
+                transports = { spec, scope ->
+                    FakeManagedTransport(spec).also { t ->
+                        made += t
+                        t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+                        scope.launch {
+                            delay(18L + round % 5)
+                            t.fake.deliver(configTopic, config)
+                        }
+                    }
+                },
+            )
+            val result = kotlinx.coroutines.runBlocking {
+                entities.send(switchId, Command.TurnOff, SendLimits(sendBy = 20.milliseconds, total = 60.milliseconds))
+            }
+            val published = made.single().fake.published.size
+            if (result == SendResult.NotSent) assertEquals("round $round", 0, published) else assertEquals("round $round: $result", 1, published)
+        }
     }
 
     private object NoBindings : Bindings
