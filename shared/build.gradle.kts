@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 plugins {
     id("nidoo.kmp.library")
     id("nidoo.kmp.compose")
+    // By hand: the nidoo.serialization convention adds to an `api` configuration, which a KMP module doesn't have.
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
@@ -62,6 +64,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.kotlinx.serialization.json)
             implementation(project(":core:transport-testing"))
         }
         // Robolectric Compose tests of the shell: NidooApp on a test Koin graph.

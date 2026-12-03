@@ -34,6 +34,8 @@ import com.gekkotron.nidoo.feature.settings.rooms.RoomOrderViewModel
 import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.NotificationStepHook
+import com.gekkotron.nidoo.shared.PendingLinks
 import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.transport.MqttClientPort
@@ -64,6 +66,7 @@ class IosModuleTest {
             koin.get<LabelText>()
             koin.get<ConnectionTester>()
             koin.get<AppShellViewModel>()
+            koin.get<PendingLinks>()
             koin.get<SettingsViewModel>()
             koin.get<RoomOrderViewModel>()
             koin.get<PlatformSettings>()
@@ -90,6 +93,7 @@ class IosModuleTest {
             koin.get<DemoAlertSeeder>()
             koin.get<MediaSource>()
             koin.get<SetUpAgainHook>()
+            koin.get<NotificationStepHook>()
         } finally {
             app.close()
         }

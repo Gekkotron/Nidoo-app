@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.room.Room
+import com.gekkotron.nidoo.SetUpAgainCleanup
 import com.gekkotron.nidoo.alerts.AlertRepository
 import com.gekkotron.nidoo.alerts.db.AlertDatabase
 import com.gekkotron.nidoo.alerts.media.Media
@@ -43,7 +44,12 @@ import com.gekkotron.nidoo.history.EnergyHistory
 import com.gekkotron.nidoo.history.HistoryClient
 import com.gekkotron.nidoo.push.PushStatus
 import com.gekkotron.nidoo.push.PushStatusSource
+import com.gekkotron.nidoo.push.PushRegistrar
 import com.gekkotron.nidoo.push.ReplyQueue
+import com.gekkotron.nidoo.shared.AppShellViewModel
+import com.gekkotron.nidoo.shared.NotificationStepHook
+import com.gekkotron.nidoo.shared.PendingLinks
+import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.transport.MqttTransport
@@ -53,6 +59,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import org.junit.After
 import org.junit.Rule
@@ -65,8 +72,12 @@ import org.koin.core.parameter.parametersOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
+
+/** Thrown by the fake bridge's cleanup, which proves the hook reached it. */
+private class CleanupReached : RuntimeException()
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -130,6 +141,14 @@ class KoinBridgeTest {
         override fun historySync() = historySync
         override fun videoCache() = videos
         override fun replyQueue(): ReplyQueue = stub()
+        override fun entitySourceSession() = session
+        // The shell's hooks ask for these only when they run; the hook test counts the cleanup's and stops there.
+        var cleanupsAsked = 0
+        override fun setUpAgainCleanup(): SetUpAgainCleanup {
+            cleanupsAsked++
+            throw CleanupReached()
+        }
+        override fun pushRegistrar(): PushRegistrar = error("unused")
     }
 
     @Test
@@ -214,6 +233,26 @@ class KoinBridgeTest {
         val koin = GlobalContext.get()
         assertNotSame(koin.get<EnergyHistory>(), koin.get<EnergyHistory>())
         assertEquals(2, hilt.sourcesHandedOut)
+    }
+
+    /** The shared shell comes from Koin: its ViewModel, the one pending link, and the hooks that wrap Hilt's cleanup and push registrar. */
+    @Test
+    fun shellResolves() {
+        startNidooKoin(app, FakeBridge(liveSource = true))
+        val koin = GlobalContext.get()
+        koin.get<SetUpAgainHook>()
+        koin.get<NotificationStepHook>()
+        assertSame(koin.get<PendingLinks>(), koin.get<PendingLinks>())
+        koin.get<AppShellViewModel>()
+    }
+
+    /** "Set up again" runs Hilt's cleanup (push and widgets) through the hook; nothing else proves the wiring. */
+    @Test
+    fun setUpAgainHookRunsHiltsCleanup() {
+        val hilt = FakeBridge()
+        startNidooKoin(app, hilt)
+        assertFailsWith<CleanupReached> { runBlocking { GlobalContext.get().get<SetUpAgainHook>().run() } }
+        assertEquals(1, hilt.cleanupsAsked)
     }
 
     @Test
