@@ -43,6 +43,9 @@ internal sealed interface Segment {
 
     /** `{% if cond %}…{% else %}…{% endif %}`, not nested; branches hold text and expressions only. */
     data class If(val condition: Expression, val then: List<Segment>, val otherwise: List<Segment>) : Segment
+
+    /** `{% set name = expr %}`: binds a variable for the rest of the template and renders nothing. */
+    data class Set(val name: String, val expression: Expression) : Segment
 }
 
 internal sealed interface Token {
@@ -55,6 +58,7 @@ internal sealed interface Token {
 
 internal object TemplateParser {
     val TESTS = setOf("none", "defined", "undefined")
+    private val RESERVED = setOf("true", "True", "false", "False", "none", "None", "if", "else", "and", "or", "not", "in", "is")
     val FILTERS = setOf("int", "float", "round", "lower", "upper", "default", "string", "truncate", "tojson")
 
     fun parse(template: String): List<Segment> {
@@ -95,7 +99,15 @@ internal object TemplateParser {
                         if (tokens.size != 1) throw UnsupportedTemplate("unexpected tokens after 'endif'")
                         out(o.build())
                     }
-                    else -> throw UnsupportedTemplate("only if/elif/else/endif statements are supported")
+                    "set" -> {
+                        val name = (tokens.getOrNull(1) as? Token.Ident)?.name
+                        if (name == null || tokens.getOrNull(2) != Token.Op("=")) {
+                            throw UnsupportedTemplate("'set' must be 'set name = expression'")
+                        }
+                        if (name in RESERVED) throw UnsupportedTemplate("cannot set '$name'")
+                        out(Segment.Set(name, ExpressionParser(tokens.drop(3)).parseAll()))
+                    }
+                    else -> throw UnsupportedTemplate("only set/if/elif/else/endif statements are supported")
                 }
             }
             i = close + 2
@@ -206,7 +218,7 @@ internal object TemplateParser {
                     out += Token.Op(if (orEqual) "$c=" else "$c")
                     i += if (orEqual) 2 else 1
                 }
-                c in "+-*/" -> {
+                c in "+-*/=" -> {
                     out += Token.Op("$c")
                     i++
                 }

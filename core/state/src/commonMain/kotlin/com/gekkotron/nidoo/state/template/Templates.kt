@@ -49,21 +49,33 @@ private fun parseJsonOrFailure(payload: String): Any = try {
     JsonFailure
 }
 
-private fun evaluate(segments: List<Segment>, vars: Map<String, Any?>): Any? {
+private fun evaluate(segments: List<Segment>, variables: Map<String, Any?>): Any? {
+    // `{% set %}` binds into this one scope: an `if` block does not open its own, as in Jinja.
+    val vars = variables.toMutableMap()
     val expressions = segments.filterIsInstance<Segment.Expr>()
-    val onlyWhitespaceAround = segments.all { it is Segment.Expr || (it is Segment.Text && it.text.isBlank()) }
-    if (expressions.size == 1 && onlyWhitespaceAround) {
-        return eval(expressions.single().expression, vars).let { if (it === Undefined) null else it }
+    val onlyExpression = segments.all { it is Segment.Expr || it is Segment.Set || (it is Segment.Text && it.text.isBlank()) }
+    if (expressions.size == 1 && onlyExpression) {
+        // A lone expression keeps its type; the sets around it only bind (one after it changes nothing).
+        var result: Any? = null
+        for (segment in segments) {
+            when (segment) {
+                is Segment.Set -> vars[segment.name] = eval(segment.expression, vars)
+                is Segment.Expr -> result = eval(segment.expression, vars).let { if (it === Undefined) null else it }
+                else -> Unit
+            }
+        }
+        return result
     }
     return renderText(segments, vars)
 }
 
-private fun renderText(segments: List<Segment>, vars: Map<String, Any?>): String =
+private fun renderText(segments: List<Segment>, vars: MutableMap<String, Any?>): String =
     segments.joinToString("") { segment ->
         when (segment) {
             is Segment.Text -> segment.text
             is Segment.Expr -> eval(segment.expression, vars).let { if (it === Undefined) "" else it.asPayloadString() ?: "None" }
             is Segment.If -> renderText(if (truthy(eval(segment.condition, vars))) segment.then else segment.otherwise, vars)
+            is Segment.Set -> "".also { vars[segment.name] = eval(segment.expression, vars) }
         }
     }
 
