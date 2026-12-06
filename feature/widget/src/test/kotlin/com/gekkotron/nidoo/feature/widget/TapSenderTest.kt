@@ -44,6 +44,14 @@ class TapSenderTest {
     }
 
     @Test
+    fun a_tap_redraws_to_pending_once() = runTest {
+        // Not sent leaves the tile pending with no further redraw, so every redraw counted is the pending one.
+        entities.send = { SendResult.NotSent }
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(1, redraws)
+    }
+
+    @Test
     fun a_tap_that_settled_never_touches_the_scheduler() = runTest {
         sender.tap("s", WidgetCommand.TurnOff)
         assertTrue(scheduler.sent.isEmpty())

@@ -217,4 +217,46 @@ class TileMapperTest {
         assertEquals(false, tile.available)
         assertEquals(TileValue.Measure(21.5, "°C"), tile.value)
     }
+
+    private val tapped = shown.copy(status = TileStatus.PENDING, pendingSince = 900)
+
+    @Test
+    fun a_pending_tile_that_hears_nothing_is_failed_with_its_value() {
+        val tile = TileMapper.map(sensor, EntityState("t", StateValue.Unknown), tapped, false, true)!!
+        assertEquals(TileStatus.FAILED, tile.status)
+        assertNull(tile.pendingSince)
+        assertEquals(TileValue.Measure(21.5, "°C"), tile.value)
+    }
+
+    @Test
+    fun a_pending_tile_with_no_state_is_failed() {
+        assertEquals(TileStatus.FAILED, TileMapper.map(sensor, null, tapped, false, true)!!.status)
+    }
+
+    @Test
+    fun a_pending_tile_with_only_a_cached_state_is_failed() {
+        val cached = EntityState("t", StateValue.Numeric(21.5), lastUpdate = Instant.ofEpochMilli(500).toKotlinInstant(), stale = true)
+        assertEquals(TileStatus.FAILED, TileMapper.map(sensor, cached, tapped, false, true)!!.status)
+    }
+
+    @Test
+    fun a_pending_tile_that_hears_the_house_is_ok() {
+        val live = EntityState("t", StateValue.Numeric(22.0), lastUpdate = Instant.ofEpochMilli(2_000).toKotlinInstant())
+        val tile = TileMapper.map(sensor, live, tapped, false, true)!!
+        assertEquals(TileStatus.OK, tile.status)
+        assertEquals(TileValue.Measure(22.0, "°C"), tile.value)
+    }
+
+    @Test
+    fun a_failed_tile_keeps_its_mark_until_the_house_is_heard() {
+        val failed = shown.copy(status = TileStatus.FAILED)
+        assertEquals(TileStatus.FAILED, TileMapper.map(sensor, EntityState("t", StateValue.Unknown), failed, false, true)!!.status)
+        val live = EntityState("t", StateValue.Numeric(21.5), lastUpdate = Instant.ofEpochMilli(2_000).toKotlinInstant())
+        assertEquals(TileStatus.OK, TileMapper.map(sensor, live, failed, false, true)!!.status)
+    }
+
+    @Test
+    fun an_untapped_tile_that_hears_nothing_stays_ok() {
+        assertEquals(TileStatus.OK, TileMapper.map(sensor, EntityState("t", StateValue.Unknown), shown, false, true)!!.status)
+    }
 }

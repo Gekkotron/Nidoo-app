@@ -28,6 +28,7 @@ import com.gekkotron.nidoo.transport.LinkState
 import com.gekkotron.nidoo.transport.TransportMode
 import com.gekkotron.nidoo.transport.TransportSpec
 import com.gekkotron.nidoo.transport.testing.FakeManagedTransport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -474,6 +475,12 @@ class HeadlessEntitiesTest {
         job.cancelAndJoin()
         assertTrue(job.isCancelled)
         assertTrue(h.transports.single().closed)
+    }
+
+    @Test
+    fun a_cancellation_inside_the_session_that_no_send_caused_is_a_failure_not_a_takeover() = runTest {
+        val h = harness(connect = { throw CancellationException("not a takeover") })
+        assertEquals(RefreshResult.Failed(Failure.OFFLINE), h.entities.refresh(setOf(switchId)))
     }
 
     @Test

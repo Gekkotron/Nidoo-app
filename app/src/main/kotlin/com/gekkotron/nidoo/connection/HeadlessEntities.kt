@@ -45,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -81,8 +82,19 @@ class HeadlessEntities(
 ) : WidgetEntities {
     private val mutex = Mutex()
 
-    /** The headless refreshes under way or queued for the session: a send cancels them all rather than wait behind them. */
-    private val refreshing: MutableSet<Job> = ConcurrentHashMap.newKeySet()
+    /** The headless refreshes under way or queued for the session: a send takes them all over rather than wait behind them. */
+    private val refreshing: MutableSet<Refresh> = ConcurrentHashMap.newKeySet()
+
+    /** A refresh a send may take over. Only a takeover makes the refresh report [RefreshResult.Preempted]. */
+    private class Refresh(private val job: Job) {
+        private val taken = AtomicBoolean(false)
+        val takenOver: Boolean get() = taken.get()
+
+        fun takeOver() {
+            taken.set(true) // set before the cancel, so the refresh reads it once its await throws
+            job.cancel()
+        }
+    }
 
     /** A limited send, until the publish is claimed, can still be given up; once claimed it went out and is never sent again. */
     private enum class Phase { WAITING, SENDING, ABANDONED }
@@ -107,15 +119,16 @@ class HeadlessEntities(
                     RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
                 }
             }
-            refreshing += job
+            val refresh = Refresh(job)
+            refreshing += refresh
             try {
                 job.await()
             } catch (e: CancellationException) {
-                // Our own caller cancelled: pass it on. Otherwise a send took the session over.
+                // Our own caller cancelled: pass it on. A send's takeover is Preempted; any other cancellation is a failure.
                 currentCoroutineContext().ensureActive()
-                null
+                if (refresh.takenOver) null else Session.Failed(Failure.OFFLINE)
             } finally {
-                refreshing -= job
+                refreshing -= refresh
             }
         } ?: return RefreshResult.Preempted
         return when (session) {
@@ -169,7 +182,7 @@ class HeadlessEntities(
     /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
     private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> {
         // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
-        refreshing.forEach { it.cancel() }
+        refreshing.forEach { it.takeOver() }
         return session(save = true) { source, history ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
