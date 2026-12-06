@@ -18,6 +18,12 @@ fun interface WidgetUpdater {
  */
 enum class SendOutcome { DONE, NOT_SENT, UNSETTLED }
 
+fun SendResult.outcome(): SendOutcome = when (this) {
+    SendResult.NotSent -> SendOutcome.NOT_SENT
+    SendResult.Sent -> SendOutcome.UNSETTLED
+    is SendResult.Confirmed, SendResult.NotConfirmed, is SendResult.Failed -> SendOutcome.DONE
+}
+
 /** The refresh and command logic behind the workers (widgets spec §3.4); workers stay thin so this is testable without WorkManager. */
 class WidgetRefresher(
     private val entities: WidgetEntities,
@@ -44,8 +50,8 @@ class WidgetRefresher(
         return true
     }
 
-    /** Shows the tile as pending ("…") and redraws; [send] does it before connecting, once per send. */
-    private suspend fun markPending(id: String) {
+    /** Shows the tile as pending ("…") and redraws, once per send: [send] does it before connecting, a tap before [ask]. */
+    suspend fun markPending(id: String) {
         val at = now()
         snapshots.update { snap ->
             val tile = snap.tiles[id] ?: return@update snap
@@ -57,10 +63,18 @@ class WidgetRefresher(
     /** [code] goes into the command only; it is never written to the snapshot. [limits] make it a direct try from a tap. */
     suspend fun send(id: String, command: WidgetCommand, code: String?, limits: SendLimits? = null): SendOutcome {
         markPending(id)
-        val result = entities.send(id, command.toCommand(code), limits)
+        return settle(id, ask(id, command, code, limits))
+    }
+
+    /** Only asks the house, writing and redrawing nothing: a tap acts on the answer before it spends time on a redraw. */
+    suspend fun ask(id: String, command: WidgetCommand, code: String?, limits: SendLimits?): SendResult =
+        entities.send(id, command.toCommand(code), limits)
+
+    /** Writes what the house answered to a send into the tile, and redraws when that changed it. */
+    suspend fun settle(id: String, result: SendResult): SendOutcome {
+        val outcome = result.outcome()
         // The tile stays pending: either the background job sends it, or a refresh shows what the house answered.
-        if (result == SendResult.NotSent) return SendOutcome.NOT_SENT
-        if (result == SendResult.Sent) return SendOutcome.UNSETTLED
+        if (outcome != SendOutcome.DONE) return outcome
         snapshots.update { snap ->
             when (result) {
                 is SendResult.Confirmed -> {
@@ -73,7 +87,7 @@ class WidgetRefresher(
             }
         }
         updater.updateAll()
-        return SendOutcome.DONE
+        return outcome
     }
 
     /** The command could not be sent at all (its code was lost): show "!" on the tile. */

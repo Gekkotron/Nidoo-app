@@ -74,6 +74,8 @@ class HeadlessEntities(
     /** Settling needs live traffic then a 2 s quiet window that each new replayed topic restarts: about 4 s on a small house. */
     private val settleBudget: Duration = 6.seconds,
     private val confirmBudget: Duration = 7.seconds,
+    /** The most closing a session's connection may take; past it the connection is abandoned. Part of a limited send's total. */
+    private val closeBudget: Duration = 1.seconds,
     /** Step timings of a send, for reading the lag off a phone's log. */
     private val log: (String) -> Unit = {},
     private val context: CoroutineContext = Dispatchers.IO,
@@ -137,13 +139,19 @@ class HeadlessEntities(
 
     override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
         val started = TimeSource.Monotonic.markNow()
-        live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
-        if (limits == null) return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        if (limits == null) {
+            live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
+            return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        }
+        // Waiting ends a close budget early, so giving up (which joins the session's bounded close) still ends by the total.
+        require(limits.total >= closeBudget) { "a send's total ($limits) must leave room to close ($closeBudget)" }
         return coroutineScope {
             val phase = AtomicReference(Phase.WAITING)
             val claimed = CompletableDeferred<Unit>()
+            val claim = { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
             val work = async {
-                headlessSend(id, command, started) { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
+                live()?.let { Session.Ok(sendOn(it, id, command, historyEnabled(readyProfile()), claim)) }
+                    ?: headlessSend(id, command, started, claim)
             }
             // Gives the send up unless its publish was already claimed. Nothing went out before the claim, so giving up
             // then is safe and the caller may send again; after it, the command is out and must never be sent twice.
@@ -151,7 +159,7 @@ class HeadlessEntities(
                 phase.compareAndSet(Phase.WAITING, Phase.ABANDONED)
                 return phase.get() == Phase.SENDING
             }
-            val finished = withTimeoutOrNull(limits.total) {
+            val finished = withTimeoutOrNull(limits.total - closeBudget) {
                 val early = withTimeoutOrNull(limits.sendBy) {
                     select {
                         work.onJoin { }
@@ -296,10 +304,13 @@ class HeadlessEntities(
                     Session.Failed(Failure.OFFLINE)
                 } finally {
                     withContext(NonCancellable) {
-                        try {
-                            transport.close()
-                        } catch (e: Exception) {
-                            // close() is contractually quiet; a failure here must not hide the session's result.
+                        // Bounded: a close stuck on a dead network must not hold a tap's broadcast (or the next session) past its limit.
+                        withTimeoutOrNull(closeBudget) {
+                            try {
+                                transport.close()
+                            } catch (e: Exception) {
+                                // close() is contractually quiet; a failure here must not hide the session's result.
+                            }
                         }
                         scope.cancel()
                     }
