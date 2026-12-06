@@ -9,8 +9,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import com.gekkotron.nidoo.feature.widget.model.WidgetCommand
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /** When the widget refreshes and sends (widgets spec §3.2). */
@@ -21,7 +23,14 @@ interface WidgetScheduler {
 
     fun refreshNow()
 
-    fun send(id: String, command: WidgetCommand, code: String?)
+    /**
+     * Queues a command for the background job. Commands for one tile run one after the other, in the order they were
+     * queued. Returns once the command is stored, so [hasQueuedSend] sees it straight away.
+     */
+    suspend fun send(id: String, command: WidgetCommand, code: String?)
+
+    /** Whether a command queued for tile [id] has not finished yet: a later tap must queue behind it, not overtake it. */
+    suspend fun hasQueuedSend(id: String): Boolean
 }
 
 /** [workManager] stays last so callers can pass it as a trailing lambda. */
@@ -50,21 +59,30 @@ class WorkManagerWidgetScheduler(
      * Expedited. The code (if any) stays in [CodeVault]; the work input, which WorkManager keeps on disk, holds a token.
      * Network-constrained: a background job that declares no network constraint may be denied network access by recent
      * Android versions, so the command never reached the house. The worker drops a command that waited too long.
+     *
+     * One chain per tile ([commandWork]): a command waits for the earlier ones of its tile, so they reach the house in
+     * tap order. APPEND_OR_REPLACE, not APPEND: a chain that ended failed or cancelled must not fail the next command.
      */
-    override fun send(id: String, command: WidgetCommand, code: String?) {
+    override suspend fun send(id: String, command: WidgetCommand, code: String?) {
         val request = OneTimeWorkRequestBuilder<WidgetCommandWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(network)
             .addTag(TAG_COMMAND)
             .setInputData(commandInput(id, command, code, enqueuedAt = now()))
             .build()
-        workManager().enqueue(request)
+        workManager().enqueueUniqueWork(commandWork(id), ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
     }
+
+    override suspend fun hasQueuedSend(id: String): Boolean =
+        workManager().getWorkInfosForUniqueWorkFlow(commandWork(id)).first().any { !it.state.isFinished }
 
     companion object {
         const val PERIODIC = "nidoo-widget-refresh"
         const val NOW = "nidoo-widget-refresh-now"
         const val TAG_COMMAND = "nidoo-widget-command"
+
+        /** The unique work holding tile [id]'s chain of commands. */
+        fun commandWork(id: String): String = "$TAG_COMMAND-$id"
 
         fun commandInput(id: String, command: WidgetCommand, code: String?, enqueuedAt: Long? = null): Data = workDataOf(
             WidgetCommandWorker.KEY_ID to id,

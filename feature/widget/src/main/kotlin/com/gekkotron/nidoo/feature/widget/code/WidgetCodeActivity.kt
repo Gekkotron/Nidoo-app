@@ -5,11 +5,13 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.alarm.CodeKeypadSheet
 import com.gekkotron.nidoo.feature.widget.WidgetComponentProvider
 import com.gekkotron.nidoo.feature.widget.model.WidgetCommand
 import com.gekkotron.nidoo.model.CodeFormat
+import kotlinx.coroutines.launch
 
 /**
  * A transparent host for the alarm code keypad (widgets spec §2.3). The code lives only in the sheet's state and the
@@ -31,8 +33,11 @@ class WidgetCodeActivity : ComponentActivity() {
                 CodeKeypadSheet(
                     format = format,
                     onSubmit = { code ->
-                        scheduler.send(id, command, code)
-                        finish()
+                        // Finished only once the command is stored: finishing first would cancel the queuing.
+                        lifecycleScope.launch {
+                            scheduler.send(id, command, code)
+                            finish()
+                        }
                     },
                     onDismiss = ::finish,
                 )
