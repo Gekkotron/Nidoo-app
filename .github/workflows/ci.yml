@@ -108,6 +108,13 @@ jobs:
         with:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v5
+      # Robolectric fetches its android-all jars itself at test time, outside Gradle's cache. Maven Central
+      # sometimes answers 429, and every Robolectric class then fails in its class setup (PR #70, 2026-12-05).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ matrix.group.name }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ matrix.group.name }}-
       - name: ${{ matrix.group.name }} tests
         # Configuration cache is enabled in gradle.properties for local dev speed, but we
         # disable it on CI with -Dorg.gradle.configuration-cache=false: the :app job's
