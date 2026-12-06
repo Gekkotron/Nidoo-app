@@ -23,7 +23,8 @@ class TapSenderTest {
     }
     private val scheduler = FakeScheduler()
     private val entities = FakeWidgetEntities()
-    private val sender = TapSender(WidgetRefresher(entities, MemConfigs(mutableMapOf(1 to WidgetConfig(listOf("s")))), snaps, {}), scheduler)
+    private var redraws = 0
+    private val sender = TapSender(WidgetRefresher(entities, MemConfigs(mutableMapOf(1 to WidgetConfig(listOf("s")))), snaps, { redraws++ }), scheduler)
 
     private fun status() = snaps.flow.value.tiles["s"]?.status
 
@@ -36,6 +37,14 @@ class TapSenderTest {
         }
         sender.tap("s", WidgetCommand.TurnOff)
         assertEquals(TileStatus.PENDING, seen)
+    }
+
+    @Test
+    fun a_tap_redraws_to_pending_once() = runTest {
+        // Not sent leaves the tile pending with no further redraw, so every redraw counted is the pending one.
+        entities.send = { SendResult.NotSent }
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(1, redraws)
     }
 
     @Test

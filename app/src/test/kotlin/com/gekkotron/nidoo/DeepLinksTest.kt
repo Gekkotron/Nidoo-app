@@ -1,6 +1,7 @@
 package com.gekkotron.nidoo
 
 import com.gekkotron.nidoo.feature.settings.presentation.SettingsPage
+import com.gekkotron.nidoo.shared.AppLink
 import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4

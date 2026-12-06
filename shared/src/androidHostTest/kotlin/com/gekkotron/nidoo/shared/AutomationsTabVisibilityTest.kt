@@ -1,4 +1,4 @@
-package com.gekkotron.nidoo.navigation
+package com.gekkotron.nidoo.shared
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,18 +69,6 @@ class AutomationsTabVisibilityTest {
             .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
         assertEquals(lefts.sorted(), lefts)
         assertEquals(4, lefts.toSet().size)
-    }
-
-    @Test
-    fun `Automations is a main tab that replaces the other side tabs`() {
-        assertTrue(showsTabBar(AutomationsKey))
-        val stack = mutableListOf<NavKey>(HomeKey)
-        selectTab(stack, AutomationsKey)
-        assertEquals(listOf<NavKey>(HomeKey, AutomationsKey), stack)
-        selectTab(stack, EnergyKey)
-        assertEquals(listOf<NavKey>(HomeKey, EnergyKey), stack)
-        selectTab(stack, HomeKey)
-        assertFalse(AutomationsKey in stack)
     }
 
     /** Renders the new glyph beside HOUSE, BOLT and SHIELD to build/screenshots for a look. */

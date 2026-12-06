@@ -22,7 +22,7 @@ class DemoAlertSeeder(
 ) {
     private val started = atomic(false)
 
-    /** Safe to call from every `AppViewModel`: only the first call collects. */
+    /** Safe to call from every `MainActivity` (and iOS's `MainViewController`): only the first call collects. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {

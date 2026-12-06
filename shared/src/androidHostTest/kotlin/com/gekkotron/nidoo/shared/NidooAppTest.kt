@@ -1,5 +1,10 @@
 package com.gekkotron.nidoo.shared
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.activity.ComponentActivity
@@ -95,6 +100,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The iOS shell, run on Robolectric: what the user sees across "Set up again". */
@@ -151,6 +157,7 @@ class NidooAppTest {
         }
         single { ConnectionTester { emptyFlow() } }
         single { SetUpAgainHook {} }
+        single { NotificationStepHook {} }
         single<PlatformSettings> { VoicePlatformSettings(get(), SpeechAvailability.Status.Ready) }
         single<AssistClient> { NoAssist }
         single<AudioPlayer> { SilentPlayer }
@@ -212,9 +219,12 @@ class NidooAppTest {
 
     private val koinApp by lazy { koinApplication { modules(platform, onboardingModule, sharedModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, voiceModule, alertsModule, countingHome) } }
 
-    private fun showApp() {
-        compose.setContent { KoinIsolatedContext(koinApp) { NidooApp() } }
+    private fun showApp(platform: ShellPlatform = ShellPlatform()) {
+        compose.setContent { KoinIsolatedContext(koinApp) { NidooApp(platform) } }
     }
+
+    /** The graph's pending link, as a notification or widget tap would set it. */
+    private val links: PendingLinks get() = koinApp.koin.get()
 
     private fun waitFor(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
@@ -260,14 +270,151 @@ class NidooAppTest {
         val profiles = koinApp.koin.get<ProfileRepository>()
         runBlocking { profiles.save(ConnectionProfile.Direct(LocalBroker("broker.local"))) }
         waitFor("Which room is each device in?")
+        finishRoomsStep()
+        waitForHome()
+        // A demo device card, which only Home draws.
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Floor lamp", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Skip or Done on the Rooms step. */
+    private fun finishRoomsStep() {
         // The button ends a long list, which a LazyColumn composes only once it is scrolled to.
         val finish = hasText("Skip") or hasText("Done")
         compose.waitUntil(5_000) { compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasScrollAction()).performScrollToNode(finish)
         compose.onNode(finish).performClick()
+    }
+
+    /** A direct profile on the demo broker, as onboarding saves it: the Rooms step and the notification step are pending. */
+    private fun saveDirectProfile(): ProfileRepository {
+        val profiles = koinApp.koin.get<ProfileRepository>()
+        runBlocking { profiles.save(ConnectionProfile.Direct(LocalBroker("broker.local"))) }
+        return profiles
+    }
+
+    @Test
+    fun withoutANotificationStepHomeIsReached() {
+        showApp()
+        waitFor("Try the demo")
+        val profiles = saveDirectProfile()
+        runBlocking { profiles.finishRooms() }
         waitForHome()
-        // A demo device card, which only Home draws.
-        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Floor lamp", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // The shell closes the step it has no screen for.
+        compose.waitUntil(5_000) { (profiles.state.value as? ProfileState.Ready)?.notificationsPending == false }
+    }
+
+    @Test
+    fun aPlatformStepShowsAfterRoomsAndItsDoneReachesHome() {
+        showApp(ShellPlatform(notificationsStep = { done -> Button(done) { Text("Step done") } }))
+        waitFor("Try the demo")
+        val profiles = saveDirectProfile()
+        waitFor("Which room is each device in?")
+        finishRoomsStep()
+        waitFor("Step done")
+        assertTrue(compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Step done").performClick()
+        waitForHome()
+        compose.waitUntil(5_000) { (profiles.state.value as? ProfileState.Ready)?.notificationsPending == false }
+    }
+
+    @Test
+    fun onHomeRootRunsOnlyOnceHomeIsTheRoot() {
+        showApp(ShellPlatform(onHomeRoot = { Text("Home root effect") }))
+        waitFor("Try the demo")
+        compose.onNodeWithText("Home root effect").assertDoesNotExist()
+        saveDirectProfile()
+        waitFor("Which room is each device in?")
+        compose.onNodeWithText("Home root effect").assertDoesNotExist()
+        finishRoomsStep()
+        waitForHome()
+        waitFor("Home root effect")
+    }
+
+    @Test
+    fun licencesShowOnlyWithAReport() {
+        var platform by mutableStateOf(ShellPlatform())
+        compose.setContent { KoinIsolatedContext(koinApp) { NidooApp(platform) } }
+        waitFor("Try the demo")
+        compose.onNodeWithText("Try the demo").performClick()
+        waitForHome()
+        openAbout()
+        compose.onNodeWithText("Open-source licences").assertDoesNotExist()
+        systemBack()
+        waitFor("Appearance")
+        systemBack()
+        waitForHome()
+
+        platform = ShellPlatform(licencesJson = { "{\"libraries\":[],\"licenses\":{}}" })
+        openAbout()
+        compose.onNodeWithText("Open-source licences").performScrollTo().performClick()
+        // The licences page: its title replaces the About page (and its notice), and its back action returns there.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(ABOUT_NOTICE, substring = true).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Open-source licences").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(ABOUT_NOTICE, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Settings › About, with its notice. */
+    private fun openAbout() {
+        openSettings()
+        compose.onNodeWithText("About").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(ABOUT_NOTICE, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun aLinkWaitsForRoomsThenOpensOnHome() {
+        showApp()
+        waitFor("Try the demo")
+        saveDirectProfile()
+        waitFor("Which room is each device in?")
+        links.open(AppLink.Settings())
+        compose.waitForIdle()
+        compose.onNodeWithText("Which room is each device in?").assertExists()
+        assertEquals(AppLink.Settings(), links.link.value)
+        finishRoomsStep()
+        // Settings over Home: the list shows, and back returns to Home.
+        waitFor("Appearance")
+        assertNull(links.link.value)
+        systemBack()
+        waitForHome()
+    }
+
+    private val alertSheetTitle = hasText("Front door opened") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+
+    /** The demo with its alerts stored, then the security alert's link, as a tapped notification opens it. */
+    private fun demoWithALinkedAlert() {
+        demoHome()
+        storeDemoAlerts()
+        links.open(AppLink.Alert("demo-security"))
+        compose.waitUntil(5_000) { compose.onAllNodes(alertSheetTitle).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun anAlertLinkOpensTheSheetOnHome() {
+        demoWithALinkedAlert()
+        assertNull(links.link.value)
+    }
+
+    @Test
+    fun backFromALinkedAlertReturnsToHome() {
+        demoWithALinkedAlert()
+        systemBack()
+        waitForHome()
+        compose.onNode(homeTab).assertExists()
+        compose.onNode(alertSheetTitle).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLinkDuringOnboardingIsDropped() {
+        showApp()
+        waitFor("Try the demo")
+        links.open(AppLink.Alert("a1"))
+        compose.waitUntil(5_000) { links.link.value == null }
+        compose.onNodeWithText("Try the demo").performClick()
+        waitForHome()
+        compose.waitForIdle()
+        compose.onAllNodes(bottomSheet).assertCountEquals(0)
+        assertNull(links.link.value)
     }
 
     /** Settings › Connection › "Set up connection again" › confirm. */
@@ -476,8 +623,7 @@ class NidooAppTest {
     /** The demo's alerts, as `DemoAlertSeeder` stores them, then the Security tab. */
     private fun demoSecurityWithAlerts() {
         demoHome()
-        val repository = koinApp.koin.get<AlertRepository>()
-        runBlocking { DemoAlerts.all(Clock.System.now()).forEach { repository.upsert(it) } }
+        storeDemoAlerts()
         compose.onNodeWithText("Security").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Security").fetchSemanticsNodes().size >= 2 }
         // The section ends Security's list, which a LazyColumn composes only once it is scrolled to; its rows come from
@@ -487,6 +633,12 @@ class NidooAppTest {
                 runCatching { compose.onNode(securityList).performScrollToNode(hasTestTag("alert-demo-security")) }.isSuccess
         }
         waitForTag("alert-demo-security")
+    }
+
+    /** The demo's alerts, as `DemoAlertSeeder` stores them. */
+    private fun storeDemoAlerts() {
+        val repository = koinApp.koin.get<AlertRepository>()
+        runBlocking { DemoAlerts.all(Clock.System.now()).forEach { repository.upsert(it) } }
     }
 
     /** Security's list scrolls vertically; its room chips scroll sideways. */
@@ -521,6 +673,11 @@ class NidooAppTest {
         // Inside the sheet: the alert's title and its channel chip.
         compose.waitUntil(5_000) { compose.onAllNodes(title).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(chip).assertExists()
+    }
+
+    private companion object {
+        /** About's notice, which only the About page shows. */
+        const val ABOUT_NOTICE = "Nidoo bundles the Inter and Manrope typefaces"
     }
 
     /** Material's modal bottom sheet names its pane; nothing else on these screens does. */

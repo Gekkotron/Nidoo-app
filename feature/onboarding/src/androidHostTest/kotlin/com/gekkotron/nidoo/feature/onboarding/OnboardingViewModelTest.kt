@@ -51,6 +51,10 @@ class OnboardingViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         profiles = ProfileRepository.create(tmp.root.resolve("profile.json"), secrets, io)
+        // The first read lands from Dispatchers.IO. If it arrived while the vm is live, that thread would run
+        // the vm's combine and a test's own update could still be queued behind it when the test reads
+        // vm.state.value. So the vm is only built once the profile has loaded.
+        runBlocking { withTimeout(10.seconds) { profiles.state.first { it !is ProfileState.Loading } } }
         vm = OnboardingViewModel(profiles, tester)
     }
 

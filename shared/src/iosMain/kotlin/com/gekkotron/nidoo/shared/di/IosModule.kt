@@ -59,6 +59,7 @@ import com.gekkotron.nidoo.feature.voice.SpeechCaptureFactory
 import com.gekkotron.nidoo.feature.voice.VoicePermissions
 import com.gekkotron.nidoo.feature.voice.iosSpeechAvailability
 import com.gekkotron.nidoo.history.HistoryClient
+import com.gekkotron.nidoo.shared.NotificationStepHook
 import com.gekkotron.nidoo.shared.SetUpAgainHook
 import com.gekkotron.nidoo.shared.iosLog
 import com.gekkotron.nidoo.source.EntitySource
@@ -202,6 +203,8 @@ fun iosModule(mqttPortFactory: () -> MqttClientPort): Module = module {
     }
     // No push on iOS (spec §3): no "notifications are off" banner.
     single<NotificationPermission> { NoNotificationPermission }
+    // No push on iOS (spec §3): finishing the (never shown) notification step does nothing more.
+    single<NotificationStepHook> { NotificationStepHook {} }
     // "Set up again" forgets the last house's alerts too: the history behind the sync's gate, then the pictures and clips.
     single<SetUpAgainHook> {
         val cleanup: AlertsCleanup = get()

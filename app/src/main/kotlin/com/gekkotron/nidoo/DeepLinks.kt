@@ -3,16 +3,7 @@ package com.gekkotron.nidoo
 import android.content.Intent
 import android.net.Uri
 import com.gekkotron.nidoo.feature.settings.presentation.SettingsPage
-
-/** What a tapped notification or widget asks the app to show (push alerts spec §5.2, widgets spec §2.3). */
-sealed interface AppLink {
-    data class Alert(val id: String) : AppLink
-
-    data class History(val entityId: String) : AppLink
-
-    /** Settings, opened on [page] when the link names one (`nidoo://settings/connection`). */
-    data class Settings(val page: SettingsPage? = null) : AppLink
-}
+import com.gekkotron.nidoo.shared.AppLink
 
 /** `nidoo://alert/<id>` (every alert notification), `nidoo://history/<entity id>` and `nidoo://settings[/<page>]` (widgets, voice). */
 object DeepLinks {

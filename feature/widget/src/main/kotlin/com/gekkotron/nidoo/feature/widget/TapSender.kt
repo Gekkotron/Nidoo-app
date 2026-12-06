@@ -17,8 +17,7 @@ class TapSender(
 ) {
     suspend fun tap(id: String, command: WidgetCommand) {
         val started = TimeSource.Monotonic.markNow()
-        // Before anything else, so the tap is visibly taken.
-        refresher.markPending(id)
+        // send shows the tile as pending before it connects, so the tap is visibly taken.
         val outcome = refresher.send(id, command, code = null, limits = limits)
         when (outcome) {
             SendOutcome.DONE -> Unit

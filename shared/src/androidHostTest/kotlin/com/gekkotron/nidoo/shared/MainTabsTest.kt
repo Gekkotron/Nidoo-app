@@ -1,6 +1,6 @@
-package com.gekkotron.nidoo.navigation
+package com.gekkotron.nidoo.shared
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation3.runtime.NavKey
@@ -17,33 +17,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** The tab bar's taps and the back-stack cases ShellBackStackTest doesn't cover. */
 @RunWith(AndroidJUnit4::class)
 class MainTabsTest {
     @get:Rule
     val compose = createComposeRule()
-
-    @Test
-    fun `push does not stack the same key twice`() {
-        val stack = mutableListOf<NavKey>(HomeKey)
-        push(stack, SettingsKey)
-        push(stack, SettingsKey)
-        assertEquals(listOf<NavKey>(HomeKey, SettingsKey), stack)
-    }
-
-    @Test
-    fun `pop removes the key once however often it fires`() {
-        val stack = mutableListOf<NavKey>(HomeKey, SettingsKey)
-        pop(stack, SettingsKey)
-        pop(stack, SettingsKey)
-        assertEquals(listOf<NavKey>(HomeKey), stack)
-    }
-
-    @Test
-    fun `pop ignores a key that is not on top`() {
-        val stack = mutableListOf<NavKey>(HomeKey, SettingsKey, RoomOrderKey)
-        pop(stack, SettingsKey)
-        assertEquals(listOf<NavKey>(HomeKey, SettingsKey, RoomOrderKey), stack)
-    }
 
     @Test
     fun `a settings page pushes over Settings and pops back to it`() {
@@ -55,21 +33,10 @@ class MainTabsTest {
     }
 
     @Test
-    fun `pop never empties the stack`() {
-        val stack = mutableListOf<NavKey>(HomeKey)
-        pop(stack, HomeKey)
-        assertEquals(listOf<NavKey>(HomeKey), stack)
-    }
-
-    @Test
-    fun `energy stacks on home and home pops it`() {
-        val stack = mutableListOf<NavKey>(HomeKey)
-        selectTab(stack, EnergyKey)
-        assertEquals(listOf<NavKey>(HomeKey, EnergyKey), stack)
-        selectTab(stack, EnergyKey)
-        assertEquals(listOf<NavKey>(HomeKey, EnergyKey), stack)
-        selectTab(stack, HomeKey)
-        assertEquals(listOf<NavKey>(HomeKey), stack)
+    fun `pop ignores a key that is not on top`() {
+        val stack = mutableListOf<NavKey>(HomeKey, SettingsKey, RoomOrderKey)
+        pop(stack, SettingsKey)
+        assertEquals(listOf<NavKey>(HomeKey, SettingsKey, RoomOrderKey), stack)
     }
 
     @Test
@@ -95,28 +62,6 @@ class MainTabsTest {
         val stack = mutableListOf<NavKey>(HomeKey, EnergyKey)
         resetToRoot(stack, HomeKey)
         assertEquals(listOf<NavKey>(HomeKey, EnergyKey), stack)
-    }
-
-    @Test
-    fun `a new root replaces the whole stack`() {
-        val stack = mutableListOf<NavKey>(OnboardingKey)
-        resetToRoot(stack, HomeKey)
-        assertEquals(listOf<NavKey>(HomeKey), stack)
-        val tabs = mutableListOf<NavKey>(HomeKey, EnergyKey)
-        resetToRoot(tabs, OnboardingKey)
-        assertEquals(listOf<NavKey>(OnboardingKey), tabs)
-    }
-
-    @Test
-    fun `side tabs replace each other on top of home`() {
-        val stack = mutableListOf<NavKey>(HomeKey)
-        selectTab(stack, EnergyKey)
-        selectTab(stack, SecurityKey)
-        assertEquals(listOf<NavKey>(HomeKey, SecurityKey), stack)
-        selectTab(stack, SecurityKey)
-        assertEquals(listOf<NavKey>(HomeKey, SecurityKey), stack)
-        selectTab(stack, HomeKey)
-        assertEquals(listOf<NavKey>(HomeKey), stack)
     }
 
     @Test

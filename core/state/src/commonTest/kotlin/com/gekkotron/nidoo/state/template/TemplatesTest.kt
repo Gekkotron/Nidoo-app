@@ -380,4 +380,30 @@ class TemplatesTest {
         )
         assertEquals("""{"power0": 40}""", v("""{"power0": {{ value | int }}}""", "40"))
     }
+
+    // The tank template the Nidoo docs publish today (docs/users/water-heater-controller.md): a `set`, then two polynomials.
+    private val tankTemplate =
+        "{% set v = value_json.adc_result_mv / 1000 %}{{ ((141.68 + v * (-359.71 + v * (648.68 + v * (-635.59 + v * 247.86)))) " +
+            "if v < 0.8 else (91.632 + v * (-84.757 + v * (41.843 + v * (-12.045 + v * 1.3669))))) | round(1) }}"
+
+    @Test
+    fun `set binds a variable and the lone expression keeps its type`() {
+        assertEquals(54.0, v(tankTemplate, heaterData))
+        assertEquals(16.5, v(tankTemplate, """{"adc_result_mv":1920}"""))
+        assertEquals(3L, v("{% set a = 1 %}\n{% set b = a + 1 %}\n{{ a + b }}", "{}"))
+        assertEquals("x=2", v("{% set x = value | int %}x={{ x }}", "2"))
+    }
+
+    @Test
+    fun `set inside an if block is seen after it`() {
+        val t = "{% if value_json.a > 1 %}{% set s = 'big' %}{% else %}{% set s = 'small' %}{% endif %}{{ s }}"
+        assertEquals("big", v(t, """{"a":2}"""))
+        assertEquals("small", v(t, """{"a":1}"""))
+    }
+
+    @Test
+    fun `malformed set is unsupported`() {
+        listOf("{% set %}{{ 1 }}", "{% set a %}{{ 1 }}", "{% set a = %}{{ 1 }}", "{% set none = 1 %}{{ 1 }}", "{% set a, b = 1 %}{{ 1 }}", "{{ a = 1 }}")
+            .forEach { t -> assertIs<TemplateResult.Unsupported>(Templates.renderValue(t, "1"), t) }
+    }
 }
