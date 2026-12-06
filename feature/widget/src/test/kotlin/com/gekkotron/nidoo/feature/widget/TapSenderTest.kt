@@ -13,7 +13,10 @@ import com.gekkotron.nidoo.feature.widget.testing.MemConfigs
 import com.gekkotron.nidoo.feature.widget.testing.MemSnapshots
 import com.gekkotron.nidoo.model.Kind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,7 +34,9 @@ class TapSenderTest {
     }
     private val scheduler = FakeScheduler()
     private val entities = FakeWidgetEntities()
-    private val sender = TapSender(WidgetRefresher(entities, MemConfigs(mutableMapOf(1 to WidgetConfig(listOf("s", "t")))), snaps, {}), scheduler)
+    private var redraws = 0
+    private var redraw: suspend () -> Unit = { redraws++ }
+    private val sender = TapSender(WidgetRefresher(entities, MemConfigs(mutableMapOf(1 to WidgetConfig(listOf("s", "t")))), snaps, { redraw() }), scheduler)
 
     private fun status() = snaps.flow.value.tiles["s"]?.status
 
@@ -44,6 +49,14 @@ class TapSenderTest {
         }
         sender.tap("s", WidgetCommand.TurnOff)
         assertEquals(TileStatus.PENDING, seen)
+    }
+
+    @Test
+    fun a_tap_redraws_to_pending_once() = runTest {
+        // Not sent leaves the tile pending with no further redraw, so every redraw counted is the pending one.
+        entities.send = { SendResult.NotSent }
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(1, redraws)
     }
 
     @Test
@@ -146,5 +159,43 @@ class TapSenderTest {
         assertEquals(listOf("s", "t"), entities.idsSent)
         assertTrue(scheduler.sent.isEmpty())
         answer.complete(SendResult.NotConfirmed)
+    }
+
+    @Test
+    fun a_tap_redraws_once_before_and_once_after_the_send() = runTest {
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(2, redraws)
+    }
+
+    @Test
+    fun the_whole_tap_fits_inside_the_broadcast_limit_with_room_for_a_cold_start() {
+        assertEquals(TapSender.REDRAW * 2 + SendLimits.TAP.total, TapSender.BOUND)
+        assertTrue("${TapSender.BOUND}", TapSender.BOUND + TapSender.COLD_START <= TapSender.BROADCAST_LIMIT)
+    }
+
+    @Test
+    fun hanging_redraws_never_hold_a_tap_past_its_bound() = runTest {
+        redraw = { awaitCancellation() }
+        entities.send = {
+            delay(SendLimits.TAP.total)
+            SendResult.NotConfirmed
+        }
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(TapSender.BOUND.inWholeMilliseconds, currentTime)
+        // The tile was written; a refresh redraws what the cut redraw did not.
+        assertEquals(TileStatus.FAILED, status())
+        assertEquals(1, scheduler.now)
+    }
+
+    @Test
+    fun the_fallback_is_queued_before_any_redraw_after_the_send() = runTest {
+        entities.send = {
+            redraw = { awaitCancellation() }
+            SendResult.NotSent
+        }
+        sender.tap("s", WidgetCommand.TurnOff)
+        assertEquals(1, scheduler.sent.size)
+        assertEquals(0, scheduler.now)
+        assertEquals(0L, currentTime)
     }
 }

@@ -45,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -73,14 +74,27 @@ class HeadlessEntities(
     /** Settling needs live traffic then a 2 s quiet window that each new replayed topic restarts: about 4 s on a small house. */
     private val settleBudget: Duration = 6.seconds,
     private val confirmBudget: Duration = 7.seconds,
+    /** The most closing a session's connection may take; past it the connection is abandoned. Part of a limited send's total. */
+    private val closeBudget: Duration = 1.seconds,
     /** Step timings of a send, for reading the lag off a phone's log. */
     private val log: (String) -> Unit = {},
     private val context: CoroutineContext = Dispatchers.IO,
 ) : WidgetEntities {
     private val mutex = Mutex()
 
-    /** The headless refreshes under way or queued for the session: a send cancels them all rather than wait behind them. */
-    private val refreshing: MutableSet<Job> = ConcurrentHashMap.newKeySet()
+    /** The headless refreshes under way or queued for the session: a send takes them all over rather than wait behind them. */
+    private val refreshing: MutableSet<Refresh> = ConcurrentHashMap.newKeySet()
+
+    /** A refresh a send may take over. Only a takeover makes the refresh report [RefreshResult.Preempted]. */
+    private class Refresh(private val job: Job) {
+        private val taken = AtomicBoolean(false)
+        val takenOver: Boolean get() = taken.get()
+
+        fun takeOver() {
+            taken.set(true) // set before the cancel, so the refresh reads it once its await throws
+            job.cancel()
+        }
+    }
 
     /** A limited send, until the publish is claimed, can still be given up; once claimed it went out and is never sent again. */
     private enum class Phase { WAITING, SENDING, ABANDONED }
@@ -105,15 +119,16 @@ class HeadlessEntities(
                     RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
                 }
             }
-            refreshing += job
+            val refresh = Refresh(job)
+            refreshing += refresh
             try {
                 job.await()
             } catch (e: CancellationException) {
-                // Our own caller cancelled: pass it on. Otherwise a send took the session over.
+                // Our own caller cancelled: pass it on. A send's takeover is Preempted; any other cancellation is a failure.
                 currentCoroutineContext().ensureActive()
-                null
+                if (refresh.takenOver) null else Session.Failed(Failure.OFFLINE)
             } finally {
-                refreshing -= job
+                refreshing -= refresh
             }
         } ?: return RefreshResult.Preempted
         return when (session) {
@@ -124,13 +139,19 @@ class HeadlessEntities(
 
     override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
         val started = TimeSource.Monotonic.markNow()
-        live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
-        if (limits == null) return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        if (limits == null) {
+            live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
+            return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        }
+        // Waiting ends a close budget early, so giving up (which joins the session's bounded close) still ends by the total.
+        require(limits.total >= closeBudget) { "a send's total ($limits) must leave room to close ($closeBudget)" }
         return coroutineScope {
             val phase = AtomicReference(Phase.WAITING)
             val claimed = CompletableDeferred<Unit>()
+            val claim = { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
             val work = async {
-                headlessSend(id, command, started) { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
+                live()?.let { Session.Ok(sendOn(it, id, command, historyEnabled(readyProfile()), claim)) }
+                    ?: headlessSend(id, command, started, claim)
             }
             // Gives the send up unless its publish was already claimed. Nothing went out before the claim, so giving up
             // then is safe and the caller may send again; after it, the command is out and must never be sent twice.
@@ -138,7 +159,7 @@ class HeadlessEntities(
                 phase.compareAndSet(Phase.WAITING, Phase.ABANDONED)
                 return phase.get() == Phase.SENDING
             }
-            val finished = withTimeoutOrNull(limits.total) {
+            val finished = withTimeoutOrNull(limits.total - closeBudget) {
                 val early = withTimeoutOrNull(limits.sendBy) {
                     select {
                         work.onJoin { }
@@ -161,7 +182,7 @@ class HeadlessEntities(
     /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
     private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> {
         // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
-        refreshing.forEach { it.cancel() }
+        refreshing.forEach { it.takeOver() }
         return session(save = true) { source, history ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
@@ -283,10 +304,13 @@ class HeadlessEntities(
                     Session.Failed(Failure.OFFLINE)
                 } finally {
                     withContext(NonCancellable) {
-                        try {
-                            transport.close()
-                        } catch (e: Exception) {
-                            // close() is contractually quiet; a failure here must not hide the session's result.
+                        // Bounded: a close stuck on a dead network must not hold a tap's broadcast (or the next session) past its limit.
+                        withTimeoutOrNull(closeBudget) {
+                            try {
+                                transport.close()
+                            } catch (e: Exception) {
+                                // close() is contractually quiet; a failure here must not hide the session's result.
+                            }
                         }
                         scope.cancel()
                     }

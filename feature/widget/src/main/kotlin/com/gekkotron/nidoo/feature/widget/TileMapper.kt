@@ -17,7 +17,7 @@ object TileMapper {
      * [previous] carries memory across refreshes (last climate mode, last live time). [complete] = discovery settled, so a
      * missing entity may be gone: the cached tile is kept until it has been missing from [TileSnapshot.REMOVED_AFTER_MISSES]
      * settled refreshes in a row, then shown as removed. Returns null for an id never seen at all. A missing or unknown
-     * [state] keeps the previous value.
+     * [state] keeps the previous value. A tile left pending or failed by a tap comes out failed until a live state is heard.
      */
     fun map(entity: Entity?, state: EntityState?, previous: TileSnapshot?, historyEnabled: Boolean, complete: Boolean): TileSnapshot? {
         if (entity == null) {
@@ -42,6 +42,9 @@ object TileMapper {
         // A short session that settles without hearing a non-retained state resets it to Unknown: that is "nothing
         // heard", not "no value", so the tile keeps what it showed. updatedAt stays put, which is what labels it as old.
         val unheard = state == null || state.value == StateValue.Unknown
+        // A tap whose answer was never seen (still pending, or already marked failed) is only settled by hearing the
+        // house live. Until then it keeps "!": a kept or cached value must not pass for the confirmed result of the tap.
+        val tapUnanswered = previous?.status == TileStatus.PENDING || previous?.status == TileStatus.FAILED
         return TileSnapshot(
             uniqueId = entity.uniqueId,
             // The source has already folded the override name into Entity.name.
@@ -57,7 +60,7 @@ object TileMapper {
             hvacModes = entity.capabilities.hvacModes,
             lastOnMode = climateMode?.takeIf { it != "off" } ?: previous?.lastOnMode,
             historyAvailable = historyEnabled && HistoryRefs.of(entity) != null,
-            status = TileStatus.OK,
+            status = if (tapUnanswered && liveAt == null) TileStatus.FAILED else TileStatus.OK,
             pendingSince = null,
             updatedAt = liveAt?.toEpochMilliseconds() ?: previous?.updatedAt,
         )
