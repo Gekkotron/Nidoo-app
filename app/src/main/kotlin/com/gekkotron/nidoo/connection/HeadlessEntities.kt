@@ -122,15 +122,23 @@ class HeadlessEntities(
         }
     }
 
-    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+    override suspend fun send(id: String, command: Command, limits: SendLimits?, beforePublish: suspend () -> Unit): SendResult {
         val started = TimeSource.Monotonic.markNow()
-        live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile())) }
-        if (limits == null) return headlessSend(id, command, started).toResult { SendResult.Failed(it) }
+        val unlimited: suspend () -> Boolean = {
+            beforePublish()
+            true
+        }
+        live()?.let { return sendOn(it, id, command, historyEnabled(readyProfile()), unlimited) }
+        if (limits == null) return headlessSend(id, command, started, unlimited).toResult { SendResult.Failed(it) }
         return coroutineScope {
             val phase = AtomicReference(Phase.WAITING)
             val claimed = CompletableDeferred<Unit>()
             val work = async {
-                headlessSend(id, command, started) { phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) } }
+                // The hook goes first: a give-up while it runs leaves the claim refused, so "not sent" stays true.
+                headlessSend(id, command, started) {
+                    beforePublish()
+                    phase.compareAndSet(Phase.WAITING, Phase.SENDING).also { if (it) claimed.complete(Unit) }
+                }
             }
             // Gives the send up unless its publish was already claimed. Nothing went out before the claim, so giving up
             // then is safe and the caller may send again; after it, the command is out and must never be sent twice.
@@ -159,7 +167,7 @@ class HeadlessEntities(
     }
 
     /** One short session that sends; [claim] is asked just before the publish and may refuse it. */
-    private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: () -> Boolean = { true }): Session<SendResult> {
+    private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: suspend () -> Boolean): Session<SendResult> {
         // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
         refreshing.forEach { it.cancel() }
         return session(save = true) { source, history ->
@@ -212,7 +220,7 @@ class HeadlessEntities(
         id: String,
         command: Command,
         history: Boolean,
-        claim: () -> Boolean = { true },
+        claim: suspend () -> Boolean = { true },
         onPublished: () -> Unit = {},
     ): SendResult = coroutineScope {
         val failed = MutableStateFlow(false)

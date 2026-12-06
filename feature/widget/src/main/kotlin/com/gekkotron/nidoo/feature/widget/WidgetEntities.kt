@@ -50,8 +50,12 @@ sealed interface CatalogResult {
 interface WidgetEntities {
     suspend fun refresh(ids: Set<String>): RefreshResult
 
-    /** With [limits] (a tap sent from the tap itself), may also answer [SendResult.NotSent] or [SendResult.Sent]. */
-    suspend fun send(id: String, command: Command, limits: SendLimits? = null): SendResult
+    /**
+     * With [limits] (a tap sent from the tap itself), may also answer [SendResult.NotSent] or [SendResult.Sent].
+     * [beforePublish] runs at most once, just before the publish is claimed, and never when nothing could go out; a send
+     * given up during it still answers [SendResult.NotSent] and publishes nothing.
+     */
+    suspend fun send(id: String, command: Command, limits: SendLimits? = null, beforePublish: suspend () -> Unit = {}): SendResult
 
     /** Every entity, for the picker: live, else fresh from the broker, else from the cache when offline. */
     suspend fun catalog(): CatalogResult

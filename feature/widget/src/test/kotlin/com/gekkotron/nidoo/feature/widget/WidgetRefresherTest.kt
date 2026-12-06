@@ -42,7 +42,7 @@ class WidgetRefresherTest {
         val sent = mutableListOf<Pair<String, Command>>()
         override suspend fun refresh(ids: Set<String>) = refresh
         val limitsSeen = mutableListOf<SendLimits?>()
-        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?, beforePublish: suspend () -> Unit): SendResult {
             sent += id to command
             limitsSeen += limits
             return send()

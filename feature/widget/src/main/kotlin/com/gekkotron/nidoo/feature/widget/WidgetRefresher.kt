@@ -54,10 +54,13 @@ class WidgetRefresher(
         updater.updateAll()
     }
 
-    /** [code] goes into the command only; it is never written to the snapshot. [limits] make it a direct try from a tap. */
-    suspend fun send(id: String, command: WidgetCommand, code: String?, limits: SendLimits? = null): SendOutcome {
+    /**
+     * [code] goes into the command only; it is never written to the snapshot. [limits] make it a direct try from a tap.
+     * [beforePublish]: see [WidgetEntities.send].
+     */
+    suspend fun send(id: String, command: WidgetCommand, code: String?, limits: SendLimits? = null, beforePublish: suspend () -> Unit = {}): SendOutcome {
         markPending(id)
-        val result = entities.send(id, command.toCommand(code), limits)
+        val result = entities.send(id, command.toCommand(code), limits, beforePublish)
         // The tile stays pending: either the background job sends it, or a refresh shows what the house answered.
         if (result == SendResult.NotSent) return SendOutcome.NOT_SENT
         if (result == SendResult.Sent) return SendOutcome.UNSETTLED

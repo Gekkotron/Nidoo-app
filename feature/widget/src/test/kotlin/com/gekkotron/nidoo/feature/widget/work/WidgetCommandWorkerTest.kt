@@ -36,7 +36,7 @@ class WidgetCommandWorkerTest {
     private val sent = mutableListOf<Command>()
     private val entities = object : WidgetEntities {
         override suspend fun refresh(ids: Set<String>) = RefreshResult.Failed(Failure.OFFLINE)
-        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?, beforePublish: suspend () -> Unit): SendResult {
             sent += command
             return SendResult.NotConfirmed
         }

@@ -372,6 +372,49 @@ class HeadlessEntitiesTest {
     }
 
     @Test
+    fun the_hook_runs_once_before_the_publish() = runTest {
+        val h = nonRetainedHarness(echo = true)
+        val publishedAtHook = mutableListOf<Int>()
+        val result = h.entities.send(switchId, Command.TurnOn(), tap) { publishedAtHook += h.transports.single().fake.published.size }
+        assertTrue("$result", result is SendResult.Confirmed)
+        assertEquals(listOf(0), publishedAtHook)
+        assertEquals(1, h.transports.single().fake.published.size)
+    }
+
+    @Test
+    fun the_hook_never_runs_when_nothing_could_go_out() = runTest {
+        val h = harness(connect = { it.fake.setLink(LinkState.Connecting) })
+        var hooked = 0
+        assertEquals(SendResult.NotSent, h.entities.send(switchId, Command.TurnOff, tap) { hooked++ })
+        assertEquals(0, hooked)
+    }
+
+    @Test
+    fun a_send_given_up_during_the_hook_is_not_sent_and_publishes_nothing() = runTest {
+        // The hook (storing that the backup is dropped) outlasts the deadline: the try gives up, so the caller re-queues it.
+        val h = nonRetainedHarness(echo = true)
+        val result = h.entities.send(switchId, Command.TurnOn(), SendLimits(sendBy = 1.seconds, total = 2.seconds)) { delay(1_500) }
+        assertEquals(SendResult.NotSent, result)
+        assertTrue(h.transports.single().fake.published.isEmpty())
+    }
+
+    @Test
+    fun an_unlimited_send_runs_the_hook_before_the_publish() = runTest {
+        val h = nonRetainedHarness(echo = true)
+        val publishedAtHook = mutableListOf<Int>()
+        h.entities.send(switchId, Command.TurnOn()) { publishedAtHook += h.transports.single().fake.published.size }
+        assertEquals(listOf(0), publishedAtHook)
+    }
+
+    @Test
+    fun a_live_send_runs_the_hook() = runTest {
+        val h = harness(live = FakeLiveSource(entity(switchId)))
+        var hooked = 0
+        h.entities.send(switchId, Command.TurnOff, tap) { hooked++ }
+        assertEquals(1, hooked)
+    }
+
+    @Test
     fun a_claimed_send_is_never_reported_not_sent() = runTest {
         // The entity shows up exactly when the deadline falls: whichever side wins, "not sent" and a publish never go together.
         val h = harness(connect = { t ->
