@@ -44,8 +44,8 @@ class WidgetRefresher(
         return true
     }
 
-    /** Shows the tile as pending ("…") and redraws; called on the tap itself and again when the command work starts. */
-    suspend fun markPending(id: String) {
+    /** Shows the tile as pending ("…") and redraws; [send] does it before connecting, once per send. */
+    private suspend fun markPending(id: String) {
         val at = now()
         snapshots.update { snap ->
             val tile = snap.tiles[id] ?: return@update snap
