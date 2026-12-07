@@ -14,10 +14,15 @@ import kotlin.time.TimeSource
  * 2026-12-02 §2). The job only takes over when nothing went out, so a command is never sent twice.
  *
  * It runs inside the tap's broadcast, so it ends within [BOUND]: one cut-short redraw before the send, the send
- * (a hard bound of [SendLimits.total]), and one cut-short redraw after it.
+ * (a hard bound of [SendLimits.total]), and one cut-short redraw after it. The scheduler's short writes are not counted.
  *
  * Two taps on one tile reach the house in tap order. A tap never overtakes the job of an earlier one: while a command for
  * its tile is queued, or an earlier tap of its tile is still being sent, it is queued behind it instead of sent directly.
+ *
+ * Durable: before the try, a backup of the command is stored as a delayed job ([WidgetScheduler.arm]). If Android kills
+ * the process before the publish, that job sends it. The try drops the backup just before the publish, the point of no
+ * return, so the backup and the try never both send it. The backup sits in its tile's queue, so a tap made after the
+ * process died queues behind it.
  */
 class TapSender(
     private val refresher: WidgetRefresher,
@@ -53,15 +58,28 @@ class TapSender(
     }
 
     private suspend fun send(id: String, command: WidgetCommand, started: TimeSource.Monotonic.ValueTimeMark) {
-        val result = refresher.ask(id, command, code = null, limits = limits)
+        // Stored on disk before anything can go out: the process may die at any point of the try.
+        val backup = scheduler.arm(id, command)
+        var dropped = false
+        val drop: suspend () -> Unit = {
+            if (!dropped) {
+                scheduler.disarm(backup)
+                dropped = true
+            }
+        }
+        val result = refresher.ask(id, command, code = null, limits = limits, beforePublish = drop)
         // The command's fate is handed off before any redraw, so cutting the redraw below can never lose the command.
         val outcome = result.outcome()
         when (outcome) {
-            SendOutcome.DONE -> Unit
-            // Nothing went out (no network in time, slow connection): the job waits for the network and sends it.
-            SendOutcome.NOT_SENT -> scheduler.send(id, command, code = null)
+            // Settled, or failed in a way the job would repeat (a refused login, an entity the house does not list).
+            SendOutcome.DONE -> drop()
+            // Nothing went out (no network in time, slow connection): the backup runs now, waits for the network and sends it.
+            SendOutcome.NOT_SENT -> scheduler.fire(id, command)
             // It went out but the answer did not come in time: a refresh settles the tile, the command is not repeated.
-            SendOutcome.UNSETTLED -> scheduler.refreshNow()
+            SendOutcome.UNSETTLED -> {
+                drop()
+                scheduler.refreshNow()
+            }
         }
         // A cut redraw leaves the tile showing "…": a refresh redraws it.
         if (outcome == SendOutcome.DONE && withTimeoutOrNull(redraw) { refresher.settle(id, result) } == null) scheduler.refreshNow()

@@ -66,9 +66,12 @@ class WidgetRefresher(
         return settle(id, ask(id, command, code, limits))
     }
 
-    /** Only asks the house, writing and redrawing nothing: a tap acts on the answer before it spends time on a redraw. */
-    suspend fun ask(id: String, command: WidgetCommand, code: String?, limits: SendLimits?): SendResult =
-        entities.send(id, command.toCommand(code), limits)
+    /**
+     * Only asks the house, writing and redrawing nothing: a tap acts on the answer before it spends time on a redraw.
+     * [beforePublish]: see [WidgetEntities.send].
+     */
+    suspend fun ask(id: String, command: WidgetCommand, code: String?, limits: SendLimits?, beforePublish: suspend () -> Unit = {}): SendResult =
+        entities.send(id, command.toCommand(code), limits, beforePublish)
 
     /** Writes what the house answered to a send into the tile, and redraws when that changed it. */
     suspend fun settle(id: String, result: SendResult): SendOutcome {

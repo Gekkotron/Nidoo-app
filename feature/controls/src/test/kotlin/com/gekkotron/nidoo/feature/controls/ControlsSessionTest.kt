@@ -65,7 +65,7 @@ class ControlsSessionTest {
             return refreshFirst.removeFirstOrNull() ?: refreshResult
         }
 
-        override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+        override suspend fun send(id: String, command: Command, limits: SendLimits?, beforePublish: suspend () -> Unit): SendResult {
             val call = Sent(id, command)
             sent += call
             return call.result.await()

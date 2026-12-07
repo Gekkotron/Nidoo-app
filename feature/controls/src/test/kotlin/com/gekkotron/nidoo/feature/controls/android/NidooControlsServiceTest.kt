@@ -49,7 +49,7 @@ private class FakeEntities : WidgetEntities {
 
     override suspend fun refresh(ids: Set<String>) = refreshResult
 
-    override suspend fun send(id: String, command: Command, limits: SendLimits?): SendResult {
+    override suspend fun send(id: String, command: Command, limits: SendLimits?, beforePublish: suspend () -> Unit): SendResult {
         sent += id to command
         return gate.await()
     }
