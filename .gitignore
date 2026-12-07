@@ -24,6 +24,11 @@ secret_key*.txt
 .superpowers/
 .DS_Store
 
+# Kanban board (local, per machine): written when the board connects; .mcp.json holds absolute paths
+/.mcp.json
+/CLAUDE.md
+/PLAN.md
+
 
 nidoo-setup.json
 nidoo-setup.png
