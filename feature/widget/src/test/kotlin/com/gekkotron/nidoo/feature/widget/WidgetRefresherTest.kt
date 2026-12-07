@@ -98,6 +98,16 @@ class WidgetRefresherTest {
     }
 
     @Test
+    fun a_refresh_that_hears_nothing_after_an_unanswered_tap_marks_the_tile_failed() = runTest {
+        // A device that does not retain its state: the session settles without hearing it, so its state is Unknown.
+        snaps.flow.value = WidgetSnapshot(tiles = mapOf("s" to kettleTile.copy(status = TileStatus.PENDING, pendingSince = 900)))
+        refresher(FakeEntities(RefreshResult.Ok(mapOf("s" to sw), mapOf("s" to EntityState("s", StateValue.Unknown)), true, false))).refresh()
+        val tile = snaps.flow.value.tiles["s"]!!
+        assertEquals(TileStatus.FAILED, tile.status)
+        assertEquals(TileValue.OnOff(true), tile.value)
+    }
+
+    @Test
     fun send_marks_pending_then_confirmed() = runTest {
         snaps.flow.value = WidgetSnapshot(tiles = mapOf("s" to kettleTile))
         val gate = CompletableDeferred<Unit>()

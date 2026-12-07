@@ -19,12 +19,15 @@ import com.gekkotron.nidoo.feature.widget.testing.MemConfigs
 import com.gekkotron.nidoo.feature.widget.testing.MemSnapshots
 import com.gekkotron.nidoo.model.Command
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class WidgetSchedulerTest {
@@ -54,7 +57,7 @@ class WidgetSchedulerTest {
         scheduler = WorkManagerWidgetScheduler { wm }
     }
 
-    private fun backup(key: String) = wm.getWorkInfosForUniqueWork(key).get()
+    private fun backup(key: String) = wm.getWorkInfoById(UUID.fromString(key)).get()!!
 
     private fun periodic() = wm.getWorkInfosForUniqueWork(WorkManagerWidgetScheduler.PERIODIC).get()
 
@@ -82,13 +85,13 @@ class WidgetSchedulerTest {
     }
 
     @Test
-    fun send_enqueues_one_tagged_command() {
+    fun send_enqueues_one_tagged_command() = runTest {
         scheduler.send("a", WidgetCommand.Disarm, "1234")
         assertEquals(1, wm.getWorkInfosByTag(WorkManagerWidgetScheduler.TAG_COMMAND).get().size)
     }
 
     @Test
-    fun send_waits_for_a_network() {
+    fun send_waits_for_a_network() = runTest {
         scheduler.send("a", WidgetCommand.TurnOn, null)
         val work = wm.getWorkInfosByTag(WorkManagerWidgetScheduler.TAG_COMMAND).get().single()
         assertEquals(androidx.work.NetworkType.CONNECTED, work.constraints.requiredNetworkType)
@@ -97,7 +100,7 @@ class WidgetSchedulerTest {
     @Test
     fun a_tap_backup_is_stored_to_run_after_the_direct_try_and_waits_for_a_network() = runBlocking {
         val key = scheduler.arm("a", WidgetCommand.TurnOn)
-        val work = backup(key).single()
+        val work = backup(key)
         assertEquals(WorkInfo.State.ENQUEUED, work.state)
         assertEquals(WorkManagerWidgetScheduler.TAP_BACKUP_DELAY.inWholeMilliseconds, work.initialDelayMillis)
         assertEquals(NetworkType.CONNECTED, work.constraints.requiredNetworkType)
@@ -107,6 +110,17 @@ class WidgetSchedulerTest {
     @Test
     fun each_tap_gets_its_own_backup() = runBlocking {
         assertNotEquals(scheduler.arm("a", WidgetCommand.TurnOn), scheduler.arm("a", WidgetCommand.TurnOff))
+    }
+
+    @Test
+    fun a_stored_backup_is_a_queued_send_of_its_tile_until_it_is_dropped() = runBlocking {
+        // After a process death the backup is all that is left of the tap: a later tap must queue behind it.
+        val key = scheduler.arm("a", WidgetCommand.TurnOff)
+        assertTrue(scheduler.hasQueuedSend("a"))
+        scheduler.send("a", WidgetCommand.TurnOn, null)
+        assertEquals(WorkInfo.State.BLOCKED, commands("a").single { it.id != backup(key).id }.state)
+        scheduler.disarm(key)
+        assertFalse(scheduler.hasQueuedSend("a"))
     }
 
     @Test
@@ -120,11 +134,11 @@ class WidgetSchedulerTest {
     fun a_stored_backup_sends_the_command_with_nothing_left_of_the_tap() = runBlocking {
         val key = scheduler.arm("a", WidgetCommand.TurnOn)
         // The process died: only the stored job is left, and the system runs it once its delay and network are met.
-        val id = backup(key).single().id
+        val id = backup(key).id
         val driver = WorkManagerTestInitHelper.getTestDriver(ApplicationProvider.getApplicationContext())!!
         driver.setInitialDelayMet(id)
         driver.setAllConstraintsMet(id)
-        assertEquals(WorkInfo.State.SUCCEEDED, backup(key).single().state)
+        assertEquals(WorkInfo.State.SUCCEEDED, backup(key).state)
         assertEquals(listOf<Command>(Command.TurnOn()), sent)
     }
 
@@ -132,15 +146,15 @@ class WidgetSchedulerTest {
     fun a_disarmed_backup_never_runs() = runBlocking {
         val key = scheduler.arm("a", WidgetCommand.TurnOn)
         scheduler.disarm(key)
-        assertEquals(WorkInfo.State.CANCELLED, backup(key).single().state)
+        assertEquals(WorkInfo.State.CANCELLED, backup(key).state)
         assertTrue(sent.isEmpty())
     }
 
     @Test
     fun firing_a_backup_replaces_it_with_one_that_runs_now() = runBlocking {
         val key = scheduler.arm("a", WidgetCommand.TurnOn)
-        scheduler.fire(key, "a", WidgetCommand.TurnOn)
-        val active = backup(key).filter { !it.state.isFinished }
+        scheduler.fire("a", WidgetCommand.TurnOn)
+        val active = commands("a").filter { !it.state.isFinished }
         // One job in all: the delayed copy is gone, so the command goes out once.
         assertEquals(1, active.size)
         assertEquals(0L, active.single().initialDelayMillis)
@@ -150,11 +164,57 @@ class WidgetSchedulerTest {
     }
 
     @Test
+    fun a_send_after_a_fired_backup_waits_behind_it() = runBlocking {
+        scheduler.arm("a", WidgetCommand.TurnOff)
+        scheduler.fire("a", WidgetCommand.TurnOff)
+        scheduler.send("a", WidgetCommand.TurnOn, null)
+        // The fallback of the first tap, then the second tap: tap order.
+        assertEquals(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED), commands("a").filter { !it.state.isFinished }.map { it.state }.sorted())
+    }
+
+    @Test
     fun a_backup_fired_after_its_drop_was_stored_still_runs_now() = runBlocking {
         // The try dropped the backup to publish, then gave up before claiming it: the command goes to a job after all.
         val key = scheduler.arm("a", WidgetCommand.TurnOn)
         scheduler.disarm(key)
-        scheduler.fire(key, "a", WidgetCommand.TurnOn)
-        assertEquals(1, backup(key).count { !it.state.isFinished })
+        scheduler.fire("a", WidgetCommand.TurnOn)
+        assertEquals(1, commands("a").count { !it.state.isFinished })
+    }
+
+    private fun commands(id: String) = wm.getWorkInfosForUniqueWork(WorkManagerWidgetScheduler.commandWork(id)).get()
+
+    @Test
+    fun sends_for_one_tile_run_one_after_the_other_in_order() = runTest {
+        scheduler.send("a", WidgetCommand.TurnOff, null)
+        scheduler.send("a", WidgetCommand.TurnOn, null)
+        val states = commands("a").map { it.state }.sorted()
+        // The second waits on the first: a later tap can never overtake an earlier one.
+        assertEquals(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED), states)
+    }
+
+    @Test
+    fun sends_for_two_tiles_do_not_wait_on_each_other() = runTest {
+        scheduler.send("a", WidgetCommand.TurnOff, null)
+        scheduler.send("b", WidgetCommand.TurnOff, null)
+        assertEquals(WorkInfo.State.ENQUEUED, commands("a").single().state)
+        assertEquals(WorkInfo.State.ENQUEUED, commands("b").single().state)
+    }
+
+    @Test
+    fun a_send_after_the_chain_ended_starts_a_new_one() = runTest {
+        scheduler.send("a", WidgetCommand.TurnOff, null)
+        wm.cancelUniqueWork(WorkManagerWidgetScheduler.commandWork("a")).result.get()
+        scheduler.send("a", WidgetCommand.TurnOn, null)
+        assertEquals(1, commands("a").count { it.state == WorkInfo.State.ENQUEUED })
+    }
+
+    @Test
+    fun has_queued_send_while_a_tile_command_is_unfinished() = runTest {
+        assertFalse(scheduler.hasQueuedSend("a"))
+        scheduler.send("a", WidgetCommand.TurnOff, null)
+        assertTrue(scheduler.hasQueuedSend("a"))
+        assertFalse(scheduler.hasQueuedSend("b"))
+        wm.cancelUniqueWork(WorkManagerWidgetScheduler.commandWork("a")).result.get()
+        assertFalse(scheduler.hasQueuedSend("a"))
     }
 }

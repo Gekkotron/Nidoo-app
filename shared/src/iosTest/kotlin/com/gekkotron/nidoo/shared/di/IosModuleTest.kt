@@ -41,6 +41,12 @@ import com.gekkotron.nidoo.shared.tabs.MainTabsViewModel
 import com.gekkotron.nidoo.transport.MqttClientPort
 import com.gekkotron.nidoo.transport.MqttPortListener
 import com.gekkotron.nidoo.transport.TransportSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import org.koin.core.Koin
+import org.koin.core.module.Module
 import org.koin.dsl.koinApplication
 import kotlin.test.Test
 
@@ -53,11 +59,23 @@ class IosModuleTest {
         override fun disconnect() = Unit
     }
 
+    /**
+     * Builds the graph, runs [block], then stops the graph's scope and waits for it: the DataStores only let go of
+     * their files once that scope has ended, and the next test's graph opens the same files.
+     */
+    private fun graph(vararg modules: Module, block: (Koin) -> Unit) {
+        val app = koinApplication { modules(*modules) }
+        try {
+            block(app.koin)
+        } finally {
+            runBlocking { app.koin.get<CoroutineScope>().coroutineContext.job.cancelAndJoin() }
+            app.close()
+        }
+    }
+
     @Test
     fun iosGraphResolves() {
-        val app = koinApplication { modules(iosModule { NoopPort }, sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, alertsModule) }
-        try {
-            val koin = app.koin
+        graph(iosModule { NoopPort }, sharedModule, onboardingModule, homeModule, settingsModule, energyModule, historyModule, securityModule, automationsModule, mainTabsModule, alertsModule) { koin ->
             koin.get<EntitySourceSession>()
             koin.get<HistoryClient>()
             koin.get<FlowsRepository>()
@@ -78,39 +96,29 @@ class IosModuleTest {
             koin.get<AlertsViewModel>()
             koin.get<RecentAlertsViewModel>()
             koin.get<AlertDetailViewModel>()
-        } finally {
-            app.close()
         }
     }
 
     @Test
     fun alertsGraphResolves() {
-        val app = koinApplication { modules(iosModule { NoopPort }) }
-        try {
-            val koin = app.koin
+        graph(iosModule { NoopPort }) { koin ->
             koin.get<AlertRepository>()
             koin.get<HistoryWiring>()
             koin.get<DemoAlertSeeder>()
             koin.get<MediaSource>()
             koin.get<SetUpAgainHook>()
             koin.get<NotificationStepHook>()
-        } finally {
-            app.close()
         }
     }
 
     @Test
     fun alertScreensResolve() {
-        val app = koinApplication { modules(iosModule { NoopPort }, alertsModule) }
-        try {
-            val koin = app.koin
+        graph(iosModule { NoopPort }, alertsModule) { koin ->
             koin.get<ImageLoader>()
             koin.get<AlertsCleanup>()
             koin.get<AlertReplies>()
             koin.get<NotificationPermission>()
             koin.get<SetUpAgainHook>()
-        } finally {
-            app.close()
         }
     }
 }

@@ -23,12 +23,15 @@ import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
 import com.gekkotron.nidoo.model.UiOverride
 import com.gekkotron.nidoo.source.EntitySource
+import com.gekkotron.nidoo.transport.ManagedTransport
 import com.gekkotron.nidoo.transport.LinkState
 import com.gekkotron.nidoo.transport.TransportMode
 import com.gekkotron.nidoo.transport.TransportSpec
 import com.gekkotron.nidoo.transport.testing.FakeManagedTransport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -80,6 +83,7 @@ class HeadlessEntitiesTest {
         state: ProfileState = ProfileState.Ready(profile),
         live: EntitySource? = null,
         cache: MemoryCache = MemoryCache(),
+        hangOnClose: Boolean = false,
         connect: (FakeManagedTransport) -> Unit = { t ->
             t.fake.retain(configTopic, config)
             t.fake.retain("sw/1", "ON")
@@ -97,10 +101,11 @@ class HeadlessEntitiesTest {
             cache = cache,
             transports = { spec, _ ->
                 made.lastOrNull()?.let { closedBeforeNext += it.closed }
-                FakeManagedTransport(spec).also {
+                val transport = FakeManagedTransport(spec).also {
                     made += it
                     connect(it)
                 }
+                if (hangOnClose) HangingClose(transport) else transport
             },
             context = StandardTestDispatcher(testScheduler),
         )
@@ -256,7 +261,7 @@ class HeadlessEntitiesTest {
     }
 
     /** Zigbee2MQTT does not retain device states by default: the broker replays the config, never the state. */
-    private fun TestScope.nonRetainedHarness(echo: Boolean) = harness(connect = { t ->
+    private fun TestScope.nonRetainedHarness(echo: Boolean, hangOnClose: Boolean = false) = harness(hangOnClose = hangOnClose, connect = { t ->
         t.fake.retain(configTopic, config)
         t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
         if (echo) {
@@ -340,7 +345,8 @@ class HeadlessEntitiesTest {
         assertEquals(SendResult.Sent, h.entities.send(switchId, Command.TurnOn(), SendLimits(sendBy = 1.seconds, total = 2.seconds)))
         assertEquals(1, h.transports.single().fake.published.size)
         assertTrue(h.transports.single().closed)
-        assertEquals(2_000, testScheduler.currentTime)
+        // The wait ends one close budget (1 s) before the total, so closing fits inside it.
+        assertEquals(1_000, testScheduler.currentTime)
     }
 
     @Test
@@ -364,9 +370,9 @@ class HeadlessEntitiesTest {
     }
 
     @Test
-    fun a_live_source_ignores_the_limits() = runTest {
+    fun a_live_source_confirms_under_the_limits() = runTest {
         val h = harness(live = FakeLiveSource(entity(switchId)))
-        val result = h.entities.send(switchId, Command.TurnOff, SendLimits(sendBy = 0.seconds, total = 0.seconds))
+        val result = h.entities.send(switchId, Command.TurnOff, tap)
         assertTrue("$result", result is SendResult.Confirmed)
         assertTrue(h.transports.isEmpty())
     }
@@ -412,6 +418,44 @@ class HeadlessEntitiesTest {
         var hooked = 0
         h.entities.send(switchId, Command.TurnOff, tap) { hooked++ }
         assertEquals(1, hooked)
+    }
+
+    @Test
+    fun a_live_source_that_hangs_after_the_publish_is_sent_by_the_total() = runTest {
+        val h = harness(live = FakeLiveSource(entity(switchId), send = { awaitCancellation() }))
+        assertEquals(SendResult.Sent, h.entities.send(switchId, Command.TurnOff, tap))
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime <= tap.total.inWholeMilliseconds)
+    }
+
+    @Test
+    fun a_hanging_close_never_holds_a_limited_send_past_its_total() = runTest {
+        val h = harness(hangOnClose = true, connect = { it.fake.setLink(LinkState.Connecting) })
+        assertEquals(SendResult.NotSent, h.entities.send(switchId, Command.TurnOff, tap))
+        assertTrue(h.transports.single().closed)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime <= tap.total.inWholeMilliseconds)
+    }
+
+    @Test
+    fun a_hanging_close_after_a_publish_still_ends_by_the_total() = runTest {
+        val h = nonRetainedHarness(echo = false, hangOnClose = true)
+        // Shorter than the source's own wait for an answer: the limits, not the source, end this send.
+        val limits = SendLimits(sendBy = 1.seconds, total = 3.seconds)
+        assertEquals(SendResult.Sent, h.entities.send(switchId, Command.TurnOn(), limits))
+        assertEquals(limits.total.inWholeMilliseconds, testScheduler.currentTime)
+    }
+
+    @Test
+    fun a_hanging_close_does_not_hide_a_confirmation() = runTest {
+        val result = nonRetainedHarness(echo = true, hangOnClose = true).entities.send(switchId, Command.TurnOn(), tap)
+        assertTrue("$result", result is SendResult.Confirmed)
+        assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime <= 1_200)
+    }
+
+    @Test
+    fun a_hanging_close_after_a_refresh_is_cut() = runTest {
+        val h = harness(hangOnClose = true)
+        assertTrue(h.entities.refresh(setOf(switchId)) is RefreshResult.Ok)
+        assertTrue(h.transports.single().closed)
     }
 
     @Test
@@ -477,6 +521,12 @@ class HeadlessEntitiesTest {
     }
 
     @Test
+    fun a_cancellation_inside_the_session_that_no_send_caused_is_a_failure_not_a_takeover() = runTest {
+        val h = harness(connect = { throw CancellationException("not a takeover") })
+        assertEquals(RefreshResult.Failed(Failure.OFFLINE), h.entities.refresh(setOf(switchId)))
+    }
+
+    @Test
     fun a_send_preempts_a_running_refresh_and_the_one_queued_behind_it() = runTest {
         // The periodic refresh runs, the refresh button queued a second one, then a tile is tapped.
         val h = nonRetainedHarness(echo = true)
@@ -503,6 +553,7 @@ class HeadlessEntitiesTest {
                 live = { null },
                 foreground = { false },
                 cache = MemoryCache(),
+                closeBudget = 10.milliseconds,
                 transports = { spec, scope ->
                     FakeManagedTransport(spec).also { t ->
                         made += t
@@ -526,8 +577,20 @@ class HeadlessEntitiesTest {
 
     private fun entity(id: String) = Entity(id, null, "Kettle", Kind.SWITCH, null, null, null, Capabilities(), NoBindings)
 
+    /** A transport whose close() records the call, then never returns. */
+    private class HangingClose(private val inner: FakeManagedTransport) : ManagedTransport by inner {
+        override suspend fun close() {
+            inner.close()
+            awaitCancellation()
+        }
+    }
+
     /** A connected foreground source holding one switch that is on. */
-    private class FakeLiveSource(entity: Entity, areaList: List<Area> = emptyList()) : EntitySource {
+    private class FakeLiveSource(
+        entity: Entity,
+        areaList: List<Area> = emptyList(),
+        private val send: suspend () -> CommandResult = { CommandResult.Accepted },
+    ) : EntitySource {
         override val link: StateFlow<LinkState> = MutableStateFlow(LinkState.Connected(TransportMode.DIRECT))
         override val entities: StateFlow<Map<String, Entity>> = MutableStateFlow(mapOf(entity.uniqueId to entity))
         override val devices: StateFlow<Map<String, Device>> = MutableStateFlow(emptyMap())
@@ -535,7 +598,7 @@ class HeadlessEntitiesTest {
         override val commandFailures: SharedFlow<CommandFailure> = MutableSharedFlow()
         private val states = mapOf(entity.uniqueId to EntityState(entity.uniqueId, StateValue.OnOff(true), lastUpdate = Instant.EPOCH.toKotlinInstant()))
         override fun states(): Flow<Map<String, EntityState>> = flowOf(states)
-        override suspend fun send(uniqueId: String, command: Command): CommandResult = CommandResult.Accepted
+        override suspend fun send(uniqueId: String, command: Command): CommandResult = send()
         override suspend fun setOverride(uniqueId: String, override: UiOverride) {}
         override suspend fun setAreas(areas: List<Area>) {}
     }

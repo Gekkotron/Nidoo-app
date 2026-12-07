@@ -19,10 +19,14 @@ sealed interface RefreshResult {
     data object Preempted : RefreshResult
 }
 
-/** Time limits of a direct try from a tap. [sendBy]: the publish is claimed by then, else [SendResult.NotSent]. [total]: the whole try. */
+/**
+ * Time limits of a direct try from a tap. [sendBy]: the publish is claimed by then, else [SendResult.NotSent].
+ * [total]: a hard bound on [WidgetEntities.send], the closing of its connection included.
+ */
 data class SendLimits(val sendBy: Duration, val total: Duration) {
     companion object {
-        val TAP = SendLimits(sendBy = 5.seconds, total = 8.seconds)
+        /** Sized so the whole tap fits inside the broadcast's limit: see [TapSender.BOUND]. */
+        val TAP = SendLimits(sendBy = 4.seconds, total = 6.seconds)
     }
 }
 
@@ -51,7 +55,8 @@ interface WidgetEntities {
     suspend fun refresh(ids: Set<String>): RefreshResult
 
     /**
-     * With [limits] (a tap sent from the tap itself), may also answer [SendResult.NotSent] or [SendResult.Sent].
+     * With [limits] (a tap sent from the tap itself), returns within [SendLimits.total] and may also answer
+     * [SendResult.NotSent] or [SendResult.Sent].
      * [beforePublish] runs at most once, just before the publish is claimed, and never when nothing could go out; a send
      * given up during it still answers [SendResult.NotSent] and publishes nothing.
      */
