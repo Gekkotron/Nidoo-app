@@ -7,7 +7,8 @@ import com.gekkotron.nidoo.model.Kind
 object HistoryRefs {
     fun of(entity: Entity): HistoryRef? = when (entity.kind) {
         Kind.SENSOR -> if (entity.unit.isNullOrBlank()) null else HistoryRef(entity.uniqueId)
-        Kind.CLIMATE, Kind.BINARY_SENSOR -> HistoryRef(entity.uniqueId)
+        // A water heater's series is its tank temperature, as the hub records it.
+        Kind.CLIMATE, Kind.BINARY_SENSOR, Kind.WATER_HEATER -> HistoryRef(entity.uniqueId)
         else -> null
     }
 

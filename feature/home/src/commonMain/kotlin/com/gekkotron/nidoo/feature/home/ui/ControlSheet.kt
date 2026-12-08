@@ -48,6 +48,10 @@ import com.gekkotron.nidoo.designsystem.alarm.AlarmControls
 import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.currentFormatLocale
 import com.gekkotron.nidoo.feature.home.resources.*
+import com.gekkotron.nidoo.designsystem.charts.HistoryIconButton
+import com.gekkotron.nidoo.designsystem.charts.HistoryTrendStrip
+import com.gekkotron.nidoo.designsystem.charts.SparkSeries
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.feature.home.presentation.CardFormatter
 import com.gekkotron.nidoo.feature.home.presentation.CardUi
 import com.gekkotron.nidoo.feature.home.presentation.CardValue
@@ -76,8 +80,12 @@ internal fun ControlSheet(
     onOpenHistory: (() -> Unit)? = null,
     onSendGroup: (String, Command) -> Unit = { _, _ -> },
     onCustomizeMember: (String) -> Unit = {},
+    /** The card's last 24 hours for the mini curve under the title; null draws none. */
+    loadTrend: (suspend (String) -> HistoryTrend?)? = null,
 ) {
     val send: (Command) -> Unit = { onSend(card.id, it) }
+    // History first: on Home, dismissing a member's sheet reopens its group, which history must not sit under.
+    val openHistory = onOpenHistory?.takeIf { card.hasHistory }?.let { open -> { open(); onDismiss() } }
     // A playing media player's sheet takes its cover's colour, like its card (media player spec, Android).
     val tint = (card.value as? CardValue.MediaPlayer)?.takeIf { card.available && it.state != "idle" }?.let { parseTint(it.color) }
     // Fully expanded and scrollable, so every control stays reachable at 200 % font or in landscape (spec §5.3).
@@ -95,12 +103,25 @@ internal fun ControlSheet(
                 Text(groupName(card), style = NidooTheme.type.display.copy(fontSize = 22.sp))
                 GroupControls(card, onSend, onSendGroup, onCustomizeMember)
             } else {
-                Text(card.name, style = NidooTheme.type.display.copy(fontSize = 22.sp))
+                // History sits beside the title, so it is in view without scrolling past the controls.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(card.name, style = NidooTheme.type.display.copy(fontSize = 22.sp), modifier = Modifier.weight(1f))
+                    if (openHistory != null) HistoryIconButton(openHistory, stringResource(Res.string.sheet_history))
+                }
                 // The card leads with the setpoint, which the climate controls below already show: the room temperature is more useful here.
                 val header = (card.value as? CardValue.Climate)?.takeIf { card.kind == Kind.CLIMATE }?.copy(target = null) ?: card.value
                 // A media player's controls show the song: the line under the name only says whether it plays.
                 val headerText = (header as? CardValue.MediaPlayer)?.let { mediaStateText(it.state) } ?: cardValueText(header, card.kind)
                 Text(headerText, style = NidooTheme.type.body)
+                if (openHistory != null && loadTrend != null) {
+                    HistoryTrendStrip(
+                        key = card.id,
+                        load = { loadTrend(card.id)?.let { SparkSeries(it.values, it.step) } },
+                        label = stringResource(Res.string.sheet_trend_24h),
+                        contentDescription = stringResource(Res.string.sheet_trend_description, card.name),
+                        onClick = openHistory,
+                    )
+                }
                 when (card.kind) {
                     Kind.LIGHT -> LightControls(card, onSend)
                     Kind.COVER -> CoverControls(card, send)
@@ -113,10 +134,6 @@ internal fun ControlSheet(
                     Kind.MEDIA_PLAYER -> MediaPlayerControls(card, send)
                     else -> Unit
                 }
-            }
-            if (card.hasHistory && onOpenHistory != null) {
-                // History first: on Home, dismissing a member's sheet reopens its group, which history must not sit under.
-                TextButton(onClick = { onOpenHistory(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.sheet_history)) }
             }
             TextButton(onClick = onCustomize, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (card.isGroup) Res.string.sheet_customize_group else Res.string.sheet_customize))

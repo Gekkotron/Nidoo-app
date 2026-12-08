@@ -1,5 +1,6 @@
 package com.gekkotron.nidoo.feature.security.ui
 
+import com.gekkotron.nidoo.history.HistoryTrend
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -118,6 +119,7 @@ fun SecurityRoute(
         alertsSection = alertsSection,
         snackbarHostState = snackbar,
         onOpenHistory = onOpenHistory,
+        loadTrend = viewModel::trend,
         onOpenConnectionSettings = onOpenConnectionSettings,
         route = route,
         onRouteChange = onRouteChange,
@@ -136,6 +138,8 @@ fun SecurityScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     /** Open the entity's history screen. Null hides the sheet's history link. */
     onOpenHistory: ((String) -> Unit)? = null,
+    /** A sensor sheet's last 24 hours (its mini curve); null draws none. */
+    loadTrend: (suspend (String) -> HistoryTrend?)? = null,
     /** One minute-ticking clock for every tile and the sheet; tests pass a fixed one. */
     now: Instant = rememberCurrentTime().value,
     /** The link sheet's "Connection settings"; null shows the link pill as a plain status. */
@@ -268,6 +272,7 @@ fun SecurityScreen(
             onDismiss = { sheetId = null },
             onCustomize = customizeSheet?.let { { sheetId = null; customizeId = sheetRow.id } },
             onOpenHistory = onOpenHistory?.let { open -> { sheetId = null; open(sheetRow.id) } },
+            loadTrend = loadTrend,
         )
     }
     // An action that left Security closes its sheet.

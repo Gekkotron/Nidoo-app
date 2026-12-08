@@ -93,6 +93,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextOverflow
 import com.gekkotron.nidoo.feature.home.presentation.RoomKind
 import com.gekkotron.nidoo.feature.home.presentation.TapAction
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.Kind
@@ -186,6 +187,7 @@ fun HomeRoute(
         onCancelBoost = viewModel::cancelBoost,
         onDismissClimatError = viewModel::dismissClimatError,
         climatResults = viewModel.climatResults,
+        loadTrend = viewModel::trend,
     )
 }
 
@@ -206,6 +208,8 @@ fun HomeScreen(
     onRouteChange: (Route) -> Unit = {},
     onSearch: (String) -> Unit = {},
     onOpenHistory: ((String) -> Unit)? = null,
+    /** A sheet's last 24 hours (its mini curve); null draws none. */
+    loadTrend: (suspend (String) -> HistoryTrend?)? = null,
     onSendGroup: (String, Command) -> Unit = { _, _ -> },
     onSendRoom: (areaId: String, kind: RoomKind) -> Unit = { _, _ -> },
     onCustomizeGroup: (String, String, Boolean) -> Unit = { _, _, _ -> },
@@ -446,6 +450,7 @@ fun HomeScreen(
                 onOpenHistory = onOpenHistory?.let { open -> { sheetId = null; open(sheetCard.id) } },
                 onSendGroup = onSendGroup,
                 onCustomizeMember = { member -> sheetId = null; customizeId = member },
+                loadTrend = loadTrend,
             )
         }
     }

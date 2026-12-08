@@ -8,7 +8,11 @@ import com.gekkotron.nidoo.feature.security.mqttSensor
 import com.gekkotron.nidoo.feature.security.on
 import com.gekkotron.nidoo.feature.security.panel
 import com.gekkotron.nidoo.feature.security.sensor
+import com.gekkotron.nidoo.history.HistoryPoint
+import com.gekkotron.nidoo.history.HistoryRange
 import com.gekkotron.nidoo.history.HistoryRef
+import com.gekkotron.nidoo.history.HistoryTrend
+import com.gekkotron.nidoo.history.Series
 import com.gekkotron.nidoo.history.HistoryResult
 import com.gekkotron.nidoo.history.LastChange
 import com.gekkotron.nidoo.model.AlarmMode
@@ -188,5 +192,16 @@ class SecurityViewModelTest {
         backgroundScope.launch { vm.state.collect {} }
         assertTrue(history.asked.isEmpty())
         assertTrue(vm.state.value.sensors.all { it.since == null })
+    }
+
+    @Test
+    fun `trend gives a sensor's last 24 hours as steps`() = runTest(dispatcher) {
+        val history = FakeHistoryClient().apply {
+            series = HistoryResult.Ok(Series(600, listOf(HistoryPoint(0, 0.5, 0.0, 1.0), HistoryPoint(600, 0.0, 0.0, 0.0))))
+        }
+        val vm = SecurityViewModel(source, dispatcher, history)
+        assertEquals(HistoryTrend(listOf(1.0, 0.0), step = true), vm.trend("door"))
+        assertEquals(null, vm.trend("nope"))
+        assertEquals(listOf(HistoryRef("door") to HistoryRange.H24), history.seriesAsked)
     }
 }

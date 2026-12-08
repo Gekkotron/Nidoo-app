@@ -58,6 +58,8 @@
     <string name="action_controls">Commandes</string>
     <string name="sheet_customize">Personnaliser…</string>
     <string name="sheet_history">Historique</string>
+    <string name="sheet_trend_24h">Dernières 24 heures</string>
+    <string name="sheet_trend_description">%1$s, dernières 24 heures. Ouvre son historique</string>
     <string name="sheet_expand">Afficher les réglages</string>
     <string name="sheet_collapse">Masquer les réglages</string>
     <string name="customize_title">Personnaliser</string>

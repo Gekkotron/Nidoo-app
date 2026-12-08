@@ -44,6 +44,7 @@ fun EntityControlSheet(
                     onCustomize = { customizing = true },
                     onDismiss = onDismiss,
                     onOpenHistory = onOpenHistory?.let { open -> { open(id) } },
+                    loadTrend = viewModel::trend,
                 )
             }
     }

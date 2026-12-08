@@ -16,6 +16,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import com.gekkotron.nidoo.history.HistoryTrend
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -347,5 +349,37 @@ class SecurityScreenTest {
         show(withSince(LastChange.OlderThan(Duration.ofDays(30).toKotlinDuration())))
         compose.onNodeWithTag("sensor-door").performClick()
         compose.onNodeWithText("No change in 30 days").assertExists()
+    }
+
+    @Test
+    fun `a sensor sheet puts History beside the title and shows its last 24 hours`() {
+        val opened = mutableListOf<String>()
+        val asked = mutableListOf<String>()
+        compose.setContent {
+            NidooTheme(ThemeChoice.NIGHT_GLASS) {
+                SecurityScreen(
+                    ui(listOf(sensor("mailbox", "door", "Mailbox")), listOf(on("mailbox", false))),
+                    now = now.toKotlinInstant(),
+                    onOpenHistory = { opened += it },
+                    loadTrend = { id -> asked += id; HistoryTrend(listOf(0.0, 1.0, 0.0), step = true) },
+                )
+            }
+        }
+        compose.onNodeWithText("Mailbox").performClick()
+        compose.onNodeWithText("Last 24 hours", useUnmergedTree = true).assertExists()
+        assertEquals(listOf("mailbox"), asked)
+        compose.onNodeWithContentDescription("History").performClick()
+        assertEquals(listOf("mailbox"), opened)
+        compose.onNodeWithText("Mailbox").performClick()
+        compose.onNodeWithContentDescription("Mailbox, last 24 hours. Opens its history").performClick()
+        assertEquals(listOf("mailbox", "mailbox"), opened)
+    }
+
+    @Test
+    fun `without history the sensor sheet has no History button or curve`() {
+        show(ui(listOf(sensor("mailbox", "door", "Mailbox")), listOf(on("mailbox", false))))
+        compose.onNodeWithText("Mailbox").performClick()
+        compose.onNodeWithContentDescription("History").assertDoesNotExist()
+        compose.onNodeWithText("Last 24 hours", useUnmergedTree = true).assertDoesNotExist()
     }
 }

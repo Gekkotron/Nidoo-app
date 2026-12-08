@@ -9,6 +9,8 @@ import com.gekkotron.nidoo.climate.ClimateTopics
 import com.gekkotron.nidoo.transport.MqttTransport
 import com.gekkotron.nidoo.data.AppPreferences
 import com.gekkotron.nidoo.history.HistoryClient
+import com.gekkotron.nidoo.history.trend24h
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.CommandResult
@@ -18,6 +20,7 @@ import com.gekkotron.nidoo.source.EntitySource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +29,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,6 +55,9 @@ class HomeViewModel(
     /** Sends the Climat hold commands; null in previews and tests that never boost. */
     private val transport: MqttTransport? = null,
 ) : ViewModel() {
+    /** [id]'s last 24 hours, for the mini curve in its sheet; null when it has no history (history entry points spec). */
+    suspend fun trend(id: String): HistoryTrend? = source.entities.first()[id]?.let { history.trend24h(it) }
+
     /** Whether the opt-in voice assistant is on; the mic button shows only then. */
     val voiceEnabled: StateFlow<Boolean> = preferences.voiceEnabled
         .map { it ?: false }
