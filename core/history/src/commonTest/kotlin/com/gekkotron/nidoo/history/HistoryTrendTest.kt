@@ -37,14 +37,14 @@ class HistoryTrendTest {
     }
 
     @Test
-    fun `a binary sensor's trend uses each bucket's max, drawn as steps`() = runTest {
+    fun `a binary sensor's trend uses each bucket's max drawn as steps`() = runTest {
         val door = listOf(HistoryPoint(0, 0.2, 0.0, 1.0), HistoryPoint(600, 0.0, 0.0, 0.0))
         val client = FakeClient(HistoryResult.Ok(Series(600, door)))
         assertEquals(HistoryTrend(listOf(1.0, 0.0), step = true), client.trend24h(entity(Kind.BINARY_SENSOR, unit = null)))
     }
 
     @Test
-    fun `no trend without a history ref, without an answer, or with fewer than two points`() = runTest {
+    fun `no trend without a history ref or an answer or with fewer than two points`() = runTest {
         val ok = FakeClient(HistoryResult.Ok(Series(600, points)))
         assertNull(ok.trend24h(entity(Kind.LIGHT)))
         assertEquals(emptyList(), ok.asked)
