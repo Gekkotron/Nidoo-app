@@ -15,7 +15,13 @@ class FakeHistoryClient : HistoryClient {
     val asked = mutableListOf<List<HistoryRef>>()
     var answer: HistoryResult<Map<HistoryRef, LastChange>> = HistoryResult.Ok(emptyMap())
 
-    override suspend fun series(ref: HistoryRef, range: HistoryRange): HistoryResult<Series> = HistoryResult.Unavailable("unused")
+    var series: HistoryResult<Series> = HistoryResult.Unavailable("unused")
+    val seriesAsked = mutableListOf<Pair<HistoryRef, HistoryRange>>()
+
+    override suspend fun series(ref: HistoryRef, range: HistoryRange): HistoryResult<Series> {
+        seriesAsked += ref to range
+        return series
+    }
     override suspend fun daily(ref: HistoryRef, days: Int, scale: EnergyScale): HistoryResult<DailyTotals> = HistoryResult.Unavailable("unused")
     override suspend fun today(ref: HistoryRef, scale: EnergyScale): HistoryResult<Double?> = HistoryResult.Unavailable("unused")
     override suspend fun lastChanges(refs: List<HistoryRef>): HistoryResult<Map<HistoryRef, LastChange>> {

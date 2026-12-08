@@ -271,4 +271,22 @@ class HistoryViewModelTest {
         listOf(HistoryTarget.House, HistoryTarget.Entity("a:b")).forEach { assertEquals(it, HistoryTarget.decode(it.encode())) }
         assertNull(HistoryTarget.decode("x"))
     }
+
+    @Test
+    fun `a water heater charts its tank temperature`() = runTest(dispatcher) {
+        val tank = Entity(
+            uniqueId = "ballon", deviceId = null, name = "Ballon", kind = Kind.WATER_HEATER, deviceClass = null, unit = "°C", icon = null,
+            capabilities = Capabilities(), bindings = MqttBindings("water_heater", JsonObject(emptyMap())),
+        )
+        source.entities.value += tank.uniqueId to tank
+        source.stateMap.value += "ballon" to EntityState("ballon", StateValue.Climate(mode = "heat", target = 55.0, current = 52.5))
+        val vm = vm()
+        vm.bind(HistoryTarget.Entity("ballon"))
+        backgroundScope.launch { vm.state.collect {} }
+        vm.state.first { it.content is ChartContent.Line }
+        assertFalse(vm.state.value.missing)
+        assertEquals(52.5, vm.state.value.live)
+        assertEquals("°C", vm.state.value.unit)
+        assertEquals(listOf("series ballon 24h"), history.calls)
+    }
 }

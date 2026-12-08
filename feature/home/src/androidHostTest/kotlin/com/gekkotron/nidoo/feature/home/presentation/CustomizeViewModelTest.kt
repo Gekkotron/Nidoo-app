@@ -2,6 +2,9 @@ package com.gekkotron.nidoo.feature.home.presentation
 
 import com.gekkotron.nidoo.feature.home.FakeEntitySource
 import com.gekkotron.nidoo.feature.home.testEntity
+import com.gekkotron.nidoo.feature.home.SeriesHistoryClient
+import com.gekkotron.nidoo.history.HistoryPoint
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.UiOverride
@@ -63,5 +66,13 @@ class CustomizeViewModelTest {
         val vm = CustomizeViewModel(source, LabelText { null })
         vm.send("door", com.gekkotron.nidoo.model.Command.Press)
         assertEquals(listOf<Pair<String, com.gekkotron.nidoo.model.Command>>("door" to com.gekkotron.nidoo.model.Command.Press), source.sent)
+    }
+
+    @Test
+    fun `trend gives the device's last 24 hours as steps for a door`() = runTest(dispatcher) {
+        val history = SeriesHistoryClient(listOf(HistoryPoint(0, 0.2, 0.0, 1.0), HistoryPoint(600, 0.0, 0.0, 0.0)))
+        val vm = CustomizeViewModel(source, LabelText { null }, history)
+        assertEquals(HistoryTrend(listOf(1.0, 0.0), step = true), vm.trend("door"))
+        assertEquals(null, vm.trend("nope"))
     }
 }

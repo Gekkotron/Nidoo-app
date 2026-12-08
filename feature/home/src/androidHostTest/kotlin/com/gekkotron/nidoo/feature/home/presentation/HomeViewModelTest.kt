@@ -24,6 +24,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import com.gekkotron.nidoo.feature.home.SeriesHistoryClient
+import com.gekkotron.nidoo.history.HistoryPoint
+import com.gekkotron.nidoo.history.HistoryRange
+import com.gekkotron.nidoo.history.HistoryRef
+import com.gekkotron.nidoo.history.HistoryTrend
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -619,6 +624,17 @@ class HomeViewModelTest {
         vm.startBoost("living", 22.0, 60)
         assertFalse(vm.state.value.climatSending)
         assertTrue(vm.state.value.climatError)
+    }
+
+    @Test
+    fun `trend gives a device's last 24 hours, and nothing for one without history or an unknown id`() = runTest(dispatcher) {
+        source.entities.value += "ballon" to testEntity("ballon", Kind.WATER_HEATER, area = "kitchen")
+        val history = SeriesHistoryClient(listOf(HistoryPoint(0, 50.0, 49.0, 51.0), HistoryPoint(600, 52.0, 51.0, 53.0)))
+        val vm = HomeViewModel(source, allDevices(), dispatcher, history = history, preferences = testPreferences())
+        assertEquals(HistoryTrend(listOf(50.0, 52.0), step = false), vm.trend("ballon"))
+        assertEquals(null, vm.trend("lamp"))
+        assertEquals(null, vm.trend("nope"))
+        assertEquals(listOf(HistoryRef("ballon") to HistoryRange.H24), history.asked)
     }
 }
 

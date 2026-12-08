@@ -35,6 +35,12 @@ class HistoryRefsTest {
     }
 
     @Test
+    fun `a water heater keys its tank temperature history by its uniqueId`() {
+        assertEquals(HistoryRef("ballon"), HistoryRefs.of(entity(Kind.WATER_HEATER, null, "ballon")))
+        assertNull(HistoryRefs.changeRef(entity(Kind.WATER_HEATER, null)))
+    }
+
+    @Test
     fun `a binary sensor keys both chart and change by its uniqueId`() {
         val door = entity(Kind.BINARY_SENSOR, null, "entrance_door")
         assertEquals(HistoryRef("entrance_door"), HistoryRefs.of(door))

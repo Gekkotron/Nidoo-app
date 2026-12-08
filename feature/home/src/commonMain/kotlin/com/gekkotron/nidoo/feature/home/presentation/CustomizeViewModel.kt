@@ -3,11 +3,14 @@ package com.gekkotron.nidoo.feature.home.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gekkotron.nidoo.history.HistoryClient
+import com.gekkotron.nidoo.history.trend24h
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import com.gekkotron.nidoo.model.UiOverride
 import com.gekkotron.nidoo.source.EntitySource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -30,6 +33,9 @@ class CustomizeViewModel(
     private val labels: LabelText,
     private val history: HistoryClient = HistoryClient.None,
 ) : ViewModel() {
+    /** [id]'s last 24 hours, for the mini curve in its sheet; null when it has no history (history entry points spec). */
+    suspend fun trend(id: String): HistoryTrend? = source.entities.first()[id]?.let { history.trend24h(it) }
+
     private val editor = OverrideEditor(source)
 
     fun load(id: String): Flow<CustomizeLoad> = combine(source.entities, source.states(), source.areas, labels.updates) { entities, states, areas, _ ->

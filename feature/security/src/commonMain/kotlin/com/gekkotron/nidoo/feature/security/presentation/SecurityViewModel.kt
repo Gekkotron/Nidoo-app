@@ -3,6 +3,8 @@ package com.gekkotron.nidoo.feature.security.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gekkotron.nidoo.history.HistoryClient
+import com.gekkotron.nidoo.history.trend24h
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.history.HistoryRef
 import com.gekkotron.nidoo.history.HistoryRefs
 import com.gekkotron.nidoo.history.HistoryResult
@@ -20,6 +22,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +48,9 @@ class SecurityViewModel(
     private val history: HistoryClient = HistoryClient.None,
     refresh: Duration = 10.minutes,
 ) : ViewModel() {
+    /** [id]'s last 24 hours, for the mini curve in its sheet; null when it has no history (history entry points spec). */
+    suspend fun trend(id: String): HistoryTrend? = source.entities.first()[id]?.let { history.trend24h(it) }
+
     /** The change ref of every sensor the tab lists (same filter as [SecurityUiBuilder]). */
     private val refs: Flow<Map<String, HistoryRef>> = source.entities
         .map { all ->

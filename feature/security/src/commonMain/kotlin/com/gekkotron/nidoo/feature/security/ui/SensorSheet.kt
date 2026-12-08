@@ -11,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gekkotron.nidoo.designsystem.NidooDimens
 import com.gekkotron.nidoo.designsystem.NidooTheme
+import com.gekkotron.nidoo.designsystem.charts.HistoryIconButton
+import com.gekkotron.nidoo.designsystem.charts.HistoryTrendStrip
+import com.gekkotron.nidoo.designsystem.charts.SparkSeries
+import com.gekkotron.nidoo.history.HistoryTrend
 import com.gekkotron.nidoo.feature.security.resources.*
 import com.gekkotron.nidoo.feature.security.presentation.SensorRow
 import com.gekkotron.nidoo.feature.security.presentation.Since
@@ -38,17 +41,33 @@ internal fun SensorSheet(
     onDismiss: () -> Unit,
     onCustomize: (() -> Unit)? = null,
     onOpenHistory: (() -> Unit)? = null,
+    /** The sensor's last 24 hours for the mini curve under the title; null draws none. */
+    loadTrend: (suspend (String) -> HistoryTrend?)? = null,
 ) {
+    val openHistory = onOpenHistory?.let { open -> { open(); onDismiss() } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(row.name, style = NidooTheme.type.display.copy(fontSize = 22.sp))
+            // History sits beside the title, in view without scrolling.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(row.name, style = NidooTheme.type.display.copy(fontSize = 22.sp), modifier = Modifier.weight(1f))
+                if (openHistory != null) HistoryIconButton(openHistory, stringResource(Res.string.security_history))
+            }
             Text(
                 listOf(row.areaName ?: stringResource(Res.string.security_unassigned), stateWord(row)).joinToString(" · "),
                 style = NidooTheme.type.body,
             )
+            if (openHistory != null && loadTrend != null) {
+                HistoryTrendStrip(
+                    key = row.id,
+                    load = { loadTrend(row.id)?.let { SparkSeries(it.values, it.step) } },
+                    label = stringResource(Res.string.security_trend_24h),
+                    contentDescription = stringResource(Res.string.security_trend_description, row.name),
+                    onClick = openHistory,
+                )
+            }
             if (sinceSpan(row, now) != null) {
                 val line = when (val since = row.since) {
                     is Since.At -> stringResource(
@@ -71,11 +90,6 @@ internal fun SensorSheet(
                 Switch(checked = true, onCheckedChange = null)
             }
             Text(stringResource(Res.string.security_hide_hint), style = NidooTheme.type.label, color = NidooTheme.colors.contentMuted)
-            if (onOpenHistory != null) {
-                TextButton(onClick = { onOpenHistory(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(Res.string.security_history))
-                }
-            }
             if (onCustomize != null) CustomizeLink(onCustomize)
         }
     }

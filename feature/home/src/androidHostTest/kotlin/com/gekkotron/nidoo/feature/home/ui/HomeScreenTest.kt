@@ -50,6 +50,7 @@ import com.gekkotron.nidoo.transport.TransportMode
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.performTextInput
+import com.gekkotron.nidoo.history.HistoryTrend
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -500,7 +501,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `the control sheet offers History only when it can open it`() {
+    fun `the control sheet offers History beside its title only when it can open it`() {
         val card: CardUi = state().card("ac")!!.copy(hasHistory = true)
         var opened = 0
         var handler: (() -> Unit)? by mutableStateOf({ opened++ })
@@ -509,10 +510,46 @@ class HomeScreenTest {
                 ControlSheet(card, onSend = { _, _ -> }, onCustomize = {}, onDismiss = {}, onOpenHistory = handler)
             }
         }
-        compose.onNodeWithText("History").performClick()
+        compose.onNodeWithContentDescription("History").performClick()
         assertEquals(1, opened)
         handler = null
         compose.waitForIdle()
-        compose.onNodeWithText("History").assertDoesNotExist()
+        compose.onNodeWithContentDescription("History").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the control sheet shows the last 24 hours, and tapping them opens History`() {
+        val card: CardUi = state().card("ac")!!.copy(hasHistory = true)
+        var opened = 0
+        val asked = mutableListOf<String>()
+        compose.setContent {
+            NidooTheme(ThemeChoice.NIGHT_GLASS) {
+                ControlSheet(
+                    card, onSend = { _, _ -> }, onCustomize = {}, onDismiss = {}, onOpenHistory = { opened++ },
+                    loadTrend = { id -> asked += id; HistoryTrend(listOf(20.0, 21.5, 21.0), step = false) },
+                )
+            }
+        }
+        compose.onNodeWithText("Last 24 hours", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("${card.name}, last 24 hours. Opens its history").performClick()
+        assertEquals(1, opened)
+        assertEquals(listOf("ac"), asked)
+    }
+
+    @Test
+    fun `no curve when the card has no history`() {
+        val card: CardUi = state().card("ac")!!.copy(hasHistory = false)
+        val asked = mutableListOf<String>()
+        compose.setContent {
+            NidooTheme(ThemeChoice.NIGHT_GLASS) {
+                ControlSheet(
+                    card, onSend = { _, _ -> }, onCustomize = {}, onDismiss = {}, onOpenHistory = {},
+                    loadTrend = { id -> asked += id; HistoryTrend(listOf(20.0, 21.5), step = false) },
+                )
+            }
+        }
+        compose.onNodeWithText("Last 24 hours", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("History").assertDoesNotExist()
+        assertEquals(emptyList(), asked)
     }
 }
