@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,17 +38,17 @@ import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.currentFormatLocale
 import com.gekkotron.nidoo.designsystem.components.NidooCard
 import com.gekkotron.nidoo.feature.home.resources.*
+import com.gekkotron.nidoo.feature.home.presentation.BoostDurations
 import com.gekkotron.nidoo.feature.home.presentation.CardFormatter
 import com.gekkotron.nidoo.feature.home.presentation.ClimatBannerUi
 import com.gekkotron.nidoo.feature.home.presentation.ClimatWhy
+import com.gekkotron.nidoo.feature.home.presentation.DurationLabel
 import com.gekkotron.nidoo.feature.home.presentation.StepMath
 import com.gekkotron.nidoo.format.FormatLocale
 import com.gekkotron.nidoo.format.formatEpochSeconds
 import com.gekkotron.nidoo.format.systemLocale
 import kotlin.time.Clock
 
-/** The boost lengths the app offers, in minutes (spec §6). */
-internal val BOOST_DURATIONS = listOf(60, 90, 120)
 private const val BOOST_STEP = 0.5
 private const val DEFAULT_BOOST_TARGET = 20.0
 
@@ -108,8 +109,12 @@ internal fun ClimatBanner(ui: ClimatBannerUi, onBoost: () -> Unit, onCancel: () 
     }
 }
 
-/** The duration closest to [remainingMin], so reopening a running boost shows its own length. */
-private fun nearestDuration(remainingMin: Long): Int = BOOST_DURATIONS.minBy { kotlin.math.abs(it - remainingMin) }
+@Composable
+private fun durationText(minutes: Int): String = when (val label = BoostDurations.label(minutes)) {
+    is DurationLabel.Minutes -> stringResource(Res.string.climat_duration_min, label.minutes)
+    is DurationLabel.Hours -> stringResource(Res.string.climat_duration_h, label.hours)
+    is DurationLabel.HoursHalf -> stringResource(Res.string.climat_duration_h_half, label.hours)
+}
 
 /**
  * The boost sheet: a room target (0.5° steps within the zone's devices' range) and a length, then
@@ -129,7 +134,12 @@ internal fun BoostSheet(
     val nowSec = remember { Clock.System.now().epochSeconds }
     val start = (ui.boost?.target ?: ui.target ?: DEFAULT_BOOST_TARGET).coerceIn(ui.min, ui.max)
     var target by remember(ui.zone) { mutableDoubleStateOf(start) }
-    var minutes by remember(ui.zone) { mutableIntStateOf(ui.boost?.let { nearestDuration((it.until - nowSec) / 60) } ?: BOOST_DURATIONS.first()) }
+    // A running boost reopens on its own length: a preset chip when one is close, else Custom.
+    val reopened = remember(ui.zone) { ui.boost?.let { BoostDurations.reopen((it.until - nowSec) / 60) } }
+    var custom by remember(ui.zone) { mutableStateOf(reopened?.custom == true) }
+    var preset by remember(ui.zone) { mutableIntStateOf(reopened?.takeUnless { it.custom }?.minutes ?: BoostDurations.PRESETS.first()) }
+    var customMinutes by remember(ui.zone) { mutableIntStateOf(reopened?.takeIf { it.custom }?.minutes ?: BoostDurations.CUSTOM_START) }
+    val minutes = if (custom) customMinutes else preset
     val decrease = stringResource(Res.string.sheet_decrease)
     val increase = stringResource(Res.string.sheet_increase)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -166,13 +176,30 @@ internal fun BoostSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (d in BOOST_DURATIONS) {
-                    val label = when (d) {
-                        60 -> Res.string.climat_duration_60
-                        90 -> Res.string.climat_duration_90
-                        else -> Res.string.climat_duration_120
-                    }
-                    FilterChip(selected = minutes == d, onClick = { minutes = d }, label = { Text(stringResource(label)) })
+                for (d in BoostDurations.PRESETS) {
+                    FilterChip(
+                        selected = !custom && preset == d,
+                        onClick = { preset = d; custom = false },
+                        label = { Text(durationText(d)) },
+                    )
+                }
+                FilterChip(selected = custom, onClick = { custom = true }, label = { Text(stringResource(Res.string.climat_duration_custom)) })
+            }
+            if (custom) {
+                val shorter = stringResource(Res.string.climat_duration_shorter)
+                val longer = stringResource(Res.string.climat_duration_longer)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    FilledTonalIconButton(
+                        onClick = { customMinutes = BoostDurations.step(customMinutes, -BoostDurations.STEP) },
+                        enabled = customMinutes > BoostDurations.MIN,
+                        modifier = Modifier.semantics { contentDescription = shorter },
+                    ) { Text("−", fontSize = 22.sp) }
+                    Text(durationText(customMinutes), style = NidooTheme.type.cardValue)
+                    FilledTonalIconButton(
+                        onClick = { customMinutes = BoostDurations.step(customMinutes, BoostDurations.STEP) },
+                        enabled = customMinutes < BoostDurations.MAX,
+                        modifier = Modifier.semantics { contentDescription = longer },
+                    ) { Text("+", fontSize = 22.sp) }
                 }
             }
             Text(

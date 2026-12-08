@@ -271,9 +271,12 @@
     <string name="climat_boost_until">Boost %1$s° jusqu'à %2$s</string>
     <string name="climat_hold_until">Maintien jusqu'à %1$s</string>
     <string name="climat_sheet_line">Pièce à %1$s° jusqu'à %2$s · s'arrête si vous partez</string>
-    <string name="climat_duration_60">1 h</string>
-    <string name="climat_duration_90">1 h 30</string>
-    <string name="climat_duration_120">2 h</string>
+    <string name="climat_duration_min">%1$d min</string>
+    <string name="climat_duration_h">%1$d h</string>
+    <string name="climat_duration_h_half">%1$d h 30</string>
+    <string name="climat_duration_custom">Personnalisé</string>
+    <string name="climat_duration_shorter">Plus court</string>
+    <string name="climat_duration_longer">Plus long</string>
     <string name="climat_error">Climat n'a pas pris le boost</string>
     <string name="climat_why_schedule">Programme</string>
     <string name="climat_why_boost">Boost</string>

@@ -18,7 +18,7 @@ What the user wants: **"put the living room at 22°"**. Climat takes 22° as the
 ## 2. Goals
 
 1. A **room boost**: a temporary room target, reached by the room thermometer through the existing correction, not pushed raw to the AC.
-2. A boost **lasts a duration the user picks** in the app: **1 h, 1 h 30 or 2 h** (user's call). It ends by itself after that, or earlier if cancelled or if the house goes away (goal 3).
+2. A boost **lasts a duration the user picks** in the app: **1 h, 1 h 30 or 2 h** (user's call; since T-320 also 3 h or a custom length, see `2026-12-08-boost-durations-design.md`). It ends by itself after that, or earlier if cancelled or if the house goes away (goal 3).
 3. A running boost **ends when the house goes away** (presence away or holiday starts). It does **not** come back when someone returns. A boost **started while away** runs, to warm or cool the room before coming home.
 4. The app shows a **Climat banner** at the top of a room (mockup option A, §6) with the room temperature, Climat's target and why, and a **Boost** button. While a boost runs, the banner shows it and offers **Cancel**.
 5. The app sends boosts **over MQTT** (user's call), so it works the same at home and through the gateway.
@@ -63,7 +63,7 @@ Per-device hand holds are unchanged (they still hold their device under eco/away
 
 ### 5.3 How long a boost lasts
 
-The app always sends the duration the user picked, as `minutes` (60, 90 or 120). The hub holds the boost for exactly that long (`until = now + minutes`), as `OverrideRequest::into_override` already does. It is **not** cut short by the next schedule change or by `manual_hold_max_min`, which only govern hand changes. The web stepper and MCP keep sending their own durations as today.
+The app always sends the duration the user picked, as `minutes` (60, 90 or 120; since T-320 any 30 min step up to 720). The hub holds the boost for exactly that long (`until = now + minutes`), as `OverrideRequest::into_override` already does. It is **not** cut short by the next schedule change or by `manual_hold_max_min`, which only govern hand changes. The web stepper and MCP keep sending their own durations as today.
 
 ### 5.4 MQTT command topic
 
@@ -130,9 +130,9 @@ Opens from **Boost**. It's a bottom sheet in the app's existing style (`ControlS
 
 - −/+ stepper starting at the current target. Step 0.5 °C (my call), clamped to the **intersection** of the zone devices' discovery `min_temp`/`max_temp` (app `Capabilities.minTemp`/`maxTemp`). The hub clamps again anyway.
 - Quick chips: target −1 / current target +1 / +2 (my call; the mockup shows 21/22/23). The existing `climatePresets` override is not reused.
-- **Duration chips: 1 h · 1 h 30 · 2 h** (user's call), one selected. 1 h is selected by default (my call).
+- **Duration chips: 1 h · 1 h 30 · 2 h** (user's call; since T-320 `1 h · 1 h 30 · 2 h · 3 h · Custom`, see `2026-12-08-boost-durations-design.md`), one selected. 1 h is selected by default (my call).
 - A line: "Room at 22° until 18:30 · ends if you leave", where the end time is now + the chosen duration, updated live as the chip changes.
-- Sends `{"setpoint": <v>, "minutes": <60|90|120>}`.
+- Sends `{"setpoint": <v>, "minutes": <60|90|120>}` (since T-320, any chosen length).
 - Sending: a **Start boost** button publishes to the zone's hold command topic (my call: with two choices to make, an explicit button replaces the climate sheet's auto-send debounce). While a boost runs, the sheet opens on its current target and duration, and **Update** re-sends it with a fresh duration from now. Cancel publishes an empty payload.
 - The sheet shows the hub's confirmed state (`override`/`decision`) once it arrives. If nothing changes within a few seconds, a short error ("Climat didn't take the boost"). The timeout and the copy are the builder's call.
 
