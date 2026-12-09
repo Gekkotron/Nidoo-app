@@ -155,6 +155,25 @@ class DirectMqttTransportTest {
     }
 
     @Test
+    fun `Connected is reported once the filters set before connecting are subscribed`() = runBlocking {
+        // A widget tap publishes right after Connected: the device's answer on a state topic must not arrive
+        // before that topic is subscribed. A house has a few hundred state topics.
+        val b = broker()
+        val peer = b.peer()
+        val t = transport(b.port)
+        val got = t.record()
+        val filters = (0 until 300).map { "state/$it" }.toSet()
+        t.setSubscriptions(filters)
+        t.start()
+        t.awaitConnected()
+        // Not retained: it only reaches a client already subscribed when it is published.
+        peer.publishWith().topic("state/299").payload("ON".encodeToByteArray()).qos(MqttQos.AT_LEAST_ONCE).send()
+        delay(1000)
+        assertTrue(got.any { it.topic == "state/299" }, "the answer was published before the topic was subscribed")
+        peer.disconnect()
+    }
+
+    @Test
     fun `QoS 1 publish reaches another client`() = runBlocking {
         val b = broker()
         val peer = b.peer()

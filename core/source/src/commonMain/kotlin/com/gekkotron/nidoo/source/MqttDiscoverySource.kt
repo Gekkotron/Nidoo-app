@@ -40,6 +40,7 @@ import com.gekkotron.nidoo.transport.isValidPublishTopic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -98,6 +99,9 @@ class MqttDiscoverySource(
     private val payloads = mutableMapOf<String, String>()
     private val liveTopics = mutableSetOf<String>()
     private val restoredOnly = mutableSetOf<String>()
+
+    /** A config, override or areas message changed what [publishEntities] builds; guarded by [lock]. */
+    private var entitiesChanged = false
     private val ignoredReported = mutableSetOf<String>()
     private val _journalVersion = MutableStateFlow(0L)
     @Volatile private var settled = false
@@ -155,8 +159,18 @@ class MqttDiscoverySource(
                 link.map { it is LinkState.Connected }.distinctUntilChanged().filter { it }.collect { flowsSink.markLinkUp() }
             }
         }
-        // Undispatched so the collector is subscribed before any subscription can replay retained messages.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { transport.messages().collect { handle(it) } }
+        // Undispatched so the collector is subscribed before any subscription can replay retained messages. What is
+        // waiting is read as one batch, the house rebuilt once at its end: rebuilt per config, a few hundred configs
+        // took a phone seconds, longer than a widget session lasts.
+        val inbox = Channel<MqttMessage>(Channel.UNLIMITED)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { transport.messages().collect { inbox.send(it) } }
+        scope.launch {
+            for (first in inbox) {
+                handle(first)
+                while (true) handle(inbox.tryReceive().getOrNull() ?: break)
+                publishEntitiesIfChanged()
+            }
+        }
         scope.launch {
             // Through the same lock as [subscribeStatesNow], so this first pass can never drop topics it already applied.
             subscriptionMutex.withLock { transport.setSubscriptions(baseFilters + appliedStateTopics) }
@@ -276,6 +290,7 @@ class MqttDiscoverySource(
             }
         }
         for ((topic, payload) in ordered) handle(MqttMessage(topic, payload.encodeToByteArray(), retained = true), restored = true)
+        publishEntitiesIfChanged()
     }
 
     /** What the cache should hold now: the topics that currently build [entities], [areas] and [states]. */
@@ -385,7 +400,11 @@ class MqttDiscoverySource(
                 topic.startsWith(HUB_GROUP_PREFIX) && topic.endsWith(HUB_GROUP_DEFINITION_SUFFIX) ->
                     onHubGroupDefinition(hubGroupIdOf(topic), payload)
                 else -> when (val r = parseDiscovery(topic, payload)) {
-                    DiscoveryResult.NotDiscovery -> store.onMessage(topic, payload, restored, retained = message.retained)
+                    DiscoveryResult.NotDiscovery -> {
+                        // A state or availability message must find the entities of the configs read before it.
+                        publishEntitiesIfChanged()
+                        store.onMessage(topic, payload, restored, retained = message.retained)
+                    }
                     DiscoveryResult.Removed -> replaceDiscovered(topic, null)
                     // Like HA: an invalid update is logged and the previously discovered entities are kept.
                     is DiscoveryResult.Skipped -> report("$topic: ${r.reason}")
@@ -411,8 +430,8 @@ class MqttDiscoverySource(
         synchronized(lock) {
             areasDocument = document
             confirmedAreas = document
+            entitiesChanged = true
         }
-        publishEntities()
     }
 
     private fun onHubGroupDefinition(id: String, payload: String) {
@@ -435,8 +454,8 @@ class MqttDiscoverySource(
         synchronized(lock) {
             overrides.putOrRemove(uniqueId, override)
             confirmedOverrides.putOrRemove(uniqueId, override)
+            entitiesChanged = true
         }
-        publishEntities()
     }
 
     private fun parseDiscovery(topic: String, payload: String): DiscoveryResult {
@@ -450,12 +469,18 @@ class MqttDiscoverySource(
     private fun replaceDiscovered(topic: String, items: List<DiscoveredEntity>?) {
         synchronized(lock) {
             if (items == null) discovered.remove(topic) else discovered[topic] = items
+            entitiesChanged = true
         }
-        publishEntities()
+    }
+
+    /** Rebuilds once for every message read since the last rebuild; the callers of [handle] end with it. */
+    private fun publishEntitiesIfChanged(): Unit = synchronized(lock) {
+        if (entitiesChanged) publishEntities()
     }
 
     /** Rebuilds and publishes everything under [lock], so a stale snapshot can never be written last. */
     private fun publishEntities(): Unit = synchronized(lock) {
+        entitiesChanged = false
         val snapshot = run {
             val all = discovered.values.flatten()
             val declared = areasDocument.areas
@@ -482,8 +507,10 @@ class MqttDiscoverySource(
         }
         // Lock order is always source -> store; the store never calls back into the source.
         store.setEntities(snapshot.entities.values)
-        _entities.value = snapshot.entities
+        // Devices before the entities that point at them: whoever combines the two never sees an entity whose device
+        // is not published yet (it would be listed under its own name, a whole batch at once).
         _devices.value = snapshot.devices
+        _entities.value = snapshot.entities
         _areas.value = snapshot.areas
         stateTopics.value = store.subscriptionTopics()
     }

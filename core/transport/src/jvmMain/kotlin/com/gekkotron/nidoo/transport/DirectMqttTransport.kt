@@ -6,6 +6,8 @@ import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext
 import com.hivemq.client.mqtt.lifecycle.MqttDisconnectSource
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient
+import com.hivemq.client.mqtt.mqtt3.message.subscribe.Mqtt3Subscribe
+import com.hivemq.client.mqtt.mqtt3.message.subscribe.Mqtt3Subscription
 import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -53,6 +56,9 @@ class DirectMqttTransport(
     private val mutex = Mutex()
     private var subscriptions: Set<String> = emptySet()
     private val attempts = AtomicInteger()
+
+    /** Counts connections, so a resubscribe that outlived its connection does not report Connected. */
+    private val connections = AtomicInteger()
 
     @Volatile
     private var closed = false
@@ -94,7 +100,7 @@ class DirectMqttTransport(
             diff
         }
         if (!client.state.isConnected) return // onConnected applies the whole set
-        added.forEach { subscribe(it) }
+        subscribe(added)
         removed.forEach { unsubscribe(it) }
     }
 
@@ -133,11 +139,17 @@ class DirectMqttTransport(
         client.publishes(MqttGlobalPublishFilter.ALL) { p -> inbox.trySend(p.toMqttMessage()) }
         attempts.set(0)
         _failure.value = null
-        _link.value = LinkState.Connected(TransportMode.DIRECT)
+        val connection = connections.incrementAndGet()
         scope.launch {
-            // Clean session: the broker forgot our subscriptions, so re-apply all of them.
+            // Clean session: the broker forgot our subscriptions, so re-apply all of them. Connected only once they
+            // are back: a caller that publishes on Connected (a widget tap) must not miss the answer on a state topic.
             val filters = mutex.withLock { subscriptions }
-            filters.forEach { subscribe(it) }
+            // Bounded: a broker that never answers the SUBSCRIBE must not leave the link Connecting forever.
+            withTimeoutOrNull(publishTimeout) { subscribe(filters) }
+            // Dropped meanwhile: onDisconnected has said so, and the next connection reports its own Connected.
+            if (connection == connections.get() && client.state.isConnected && !closed) {
+                _link.value = LinkState.Connected(TransportMode.DIRECT)
+            }
         }
     }
 
@@ -159,8 +171,19 @@ class DirectMqttTransport(
         }
     }
 
-    private suspend fun subscribe(filter: String) = ignoreFailure {
-        client.subscribeWith().topicFilter(filter).qos(MqttQos.AT_LEAST_ONCE).send().await()
+    /**
+     * One SUBSCRIBE for the whole set, awaited: a few hundred state topics one round trip at a time took seconds. A
+     * filter the client cannot encode is left out rather than failing the packet, as it used to fail only itself.
+     */
+    private suspend fun subscribe(filters: Collection<String>) = ignoreFailure {
+        val subscriptions = filters.mapNotNull { filter ->
+            try {
+                Mqtt3Subscription.builder().topicFilter(filter).qos(MqttQos.AT_LEAST_ONCE).build()
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        if (subscriptions.isNotEmpty()) client.subscribe(Mqtt3Subscribe.builder().addSubscriptions(subscriptions).build()).await()
     }
 
     private suspend fun unsubscribe(filter: String) = ignoreFailure {
