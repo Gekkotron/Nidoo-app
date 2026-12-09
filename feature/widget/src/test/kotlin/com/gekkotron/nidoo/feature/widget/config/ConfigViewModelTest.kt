@@ -70,6 +70,29 @@ class ConfigViewModelTest {
     }
 
     @Test
+    fun the_nine_grid_solar_rows_each_have_their_own_second_line_never_a_bare_unit() = runTest {
+        // The house's bidirectional meter: nine unnamed Zigbee2MQTT sensors, all called "powers/grid_solar".
+        // The parser keeps each one's object id (DiscoveryParserTest); the energy flows carry no unit.
+        val channels = listOf(
+            "power_a" to "W", "power_b" to "W", "energy_a" to "kWh", "energy_b" to "kWh",
+            "energy_produced_a" to "kWh", "energy_produced_b" to "kWh", "energy_flow_a" to null, "energy_flow_b" to null, "voltage" to "V",
+        )
+        val meters = channels.map { (objectId, unit) ->
+            Entity("0xa4_${objectId}_zigbee2mqtt", null, "powers/grid_solar", Kind.SENSOR, null, unit, null, Capabilities(), B, area = "living", objectId = objectId)
+        }
+        val details = vm(CatalogResult.Ok(meters, areas)).state.value.rows.map { it.detail }
+        assertEquals(
+            listOf(
+                "Energy a · kWh", "Energy b · kWh", "Energy flow a", "Energy flow b", "Energy produced a · kWh",
+                "Energy produced b · kWh", "Power a · W", "Power b · W", "Voltage · V",
+            ),
+            details,
+        )
+        assertEquals(9, details.toSet().size)
+        assertTrue(details.none { it == null || it in channels.mapNotNull { c -> c.second } })
+    }
+
+    @Test
     fun a_shared_name_with_nothing_to_tell_apart_has_no_detail() = runTest {
         val vm = vm(CatalogResult.Ok(listOf(e("a", "Lamp"), e("b", "Lamp")), areas))
         assertEquals(listOf(null, null), vm.state.value.rows.map { it.detail })
