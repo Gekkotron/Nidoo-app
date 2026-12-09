@@ -116,7 +116,12 @@ class HeadlessEntities(
                 session(save = true) { source, history ->
                     awaitLiveOrSettled(source, ids)
                     withTimeoutOrNull(settleBudget) { source.hasSettled.first { it } }
-                    RefreshResult.Ok(source.entities.value, source.states().first(), complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
+                    val states = source.states().first()
+                    fun EntityState.isLive() = !stale && lastUpdate != null
+                    val live = ids.count { states[it]?.isLive() == true }
+                    // The whole house too: a session that hears no state topic at all shows up as 0 here.
+                    log("widget refresh: $live/${ids.size} live, settled ${source.hasSettled.value}, house ${states.values.count { it.isLive() }}/${states.size} live")
+                    RefreshResult.Ok(source.entities.value, states, complete = source.hasSettled.value, historyEnabled = history, areas = source.areas.value)
                 }
             }
             val refresh = Refresh(job)
@@ -194,6 +199,11 @@ class HeadlessEntities(
         return session(save = true) { source, history ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
+            // An entity with an availability topic is unavailable until that topic is heard (Zigbee2MQTT: the retained
+            // bridge/state, replayed just after connecting). Sent before it, the source refuses it and nothing goes out.
+            withTimeoutOrNull(waitBudget) {
+                combine(source.states(), source.hasSettled) { states, settled -> settled || states[id]?.available == true }.first { it }
+            }
             // Sent at once, not after discovery settles (seconds on a house whose states are not retained): listening
             // first is enough, since the store never takes a late retained replay of the old value as the answer.
             source.subscribeStatesNow()
@@ -253,7 +263,12 @@ class HeadlessEntities(
         try {
             val sentAt = source.states().first()[id]?.lastUpdate
             if (!claim()) return@coroutineScope SendResult.NotSent
-            if (source.send(id, command) is CommandResult.Rejected) return@coroutineScope SendResult.NotConfirmed
+            val sent = source.send(id, command)
+            if (sent is CommandResult.Rejected) {
+                // Nothing went out: the reason is what tells a refused send apart from an unanswered one on the phone.
+                log("widget send $id: rejected (${sent.reason})")
+                return@coroutineScope SendResult.NotConfirmed
+            }
             onPublished()
             // Nothing pending right after an accepted send: no prediction to confirm (a button press) or an optimistic
             // entity confirmed on the spot. The publish went out, so that is the confirmation.
@@ -289,17 +304,26 @@ class HeadlessEntities(
                     val source = sources(transport, scope, ready.profile.prefix)
                     val key = (ready.profile as? ConnectionProfile.Direct)?.cacheKey()
                     if (key != null) source.restore(cache.load(key))
+                    // Read off the phone's log: whether, and how soon, the session heard the house's state topics.
+                    val opened = TimeSource.Monotonic.markNow()
+                    val heard = AtomicBoolean(false)
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        source.states().first { states -> states.values.any { !it.stale && it.lastUpdate != null } }
+                        heard.set(true)
+                        log("widget session: first live state +${opened.ms()}ms")
+                    }
                     transport.start()
                     val link = withTimeoutOrNull(connectBudget) {
                         transport.link.first { it is LinkState.Connected || (it is LinkState.Offline && it.reason in AUTH_REASONS) }
                     }
                     val failure = when (link) {
-                        is LinkState.Connected -> null
+                        is LinkState.Connected -> null.also { log("widget session: connected via ${link.mode}") }
                         is LinkState.Offline -> Failure.AUTH_FAILED
                         else -> Failure.OFFLINE
                     }
                     if (failure != null && !(allowOffline && failure == Failure.OFFLINE)) return@withContext Session.Failed(failure)
                     val value = block(source, historyEnabled(ready.profile))
+                    if (failure == null && !heard.get()) log("widget session: no live state")
                     // Only a settled journal is complete; a partial one would shrink the house the app shows at cold start.
                     if (save && key != null && failure == null && source.hasSettled.value && !foreground()) {
                         val journal = source.journal()

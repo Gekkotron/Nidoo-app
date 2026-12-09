@@ -42,6 +42,26 @@ class EntityCacheSourceTest {
     }
 
     @Test
+    fun `a restored entity becomes available on the retained bridge state replayed after connecting`() = runTest {
+        // The widget's short session on the phone: the house comes from the cache, which lost bridge/state; the
+        // broker replays it once the state topics are subscribed. The light must then be available.
+        val ledTopic = "homeassistant/light/0x1051dbfffe1a4058/light/config"
+        val ledId = "0x1051dbfffe1a4058_light_zigbee2mqtt"
+        val ledConfig = """{"availability":[{"topic":"zigbee2mqtt/bridge/state","value_template":"{{ value_json.state }}"}],"brightness":true,"brightness_scale":254,"command_topic":"zigbee2mqtt/rooms/julien/leds/set","effect":true,"effect_list":["solid","breathe"],"name":null,"object_id":"rooms/julien/leds","schema":"json","state_topic":"zigbee2mqtt/rooms/julien/leds","supported_color_modes":["xy"],"unique_id":"$ledId","device":{"identifiers":["zigbee2mqtt_0x1051dbfffe1a4058"],"name":"rooms/julien/leds"}}"""
+        val transport = FakeMqttTransport()
+        transport.retain(ledTopic, ledConfig)
+        transport.retain("zigbee2mqtt/bridge/state", """{"state":"online"}""")
+        transport.retain("zigbee2mqtt/rooms/julien/leds", """{"state":"OFF","brightness":39}""")
+        val (_, source) = start(transport)
+        source.restore(mapOf(ledTopic to ledConfig))
+        runCurrent()
+        source.subscribeStatesNow()
+        runCurrent()
+        debounce()
+        assertTrue(source.states().first().getValue(ledId).available, "${source.states().first()[ledId]}")
+    }
+
+    @Test
     fun `restore builds the house with stale states while offline`() = runTest {
         val (_, source) = start()
         source.restore(cached)

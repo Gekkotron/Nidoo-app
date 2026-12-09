@@ -84,6 +84,7 @@ class HeadlessEntitiesTest {
         live: EntitySource? = null,
         cache: MemoryCache = MemoryCache(),
         hangOnClose: Boolean = false,
+        log: (String) -> Unit = {},
         connect: (FakeManagedTransport) -> Unit = { t ->
             t.fake.retain(configTopic, config)
             t.fake.retain("sw/1", "ON")
@@ -108,6 +109,7 @@ class HeadlessEntitiesTest {
                 if (hangOnClose) HangingClose(transport) else transport
             },
             context = StandardTestDispatcher(testScheduler),
+            log = log,
         )
         return Harness(entities, made, closedBeforeNext, cache)
     }
@@ -319,7 +321,88 @@ class HeadlessEntitiesTest {
         assertTrue("took ${testScheduler.currentTime} ms", testScheduler.currentTime < 5_000)
     }
 
+    @Test
+    fun the_log_names_the_route_each_session_connected_by() = runTest {
+        // On the phone, AUTO picks direct or the gateway per session: which one is the first thing to know.
+        val lines = mutableListOf<String>()
+        val h = harness(log = { lines += it }, connect = { t ->
+            t.fake.retain(configTopic, config)
+            t.fake.retain("sw/1", "ON")
+            t.fake.setLink(LinkState.Connected(TransportMode.GATEWAY))
+        })
+        h.entities.refresh(setOf(switchId))
+        assertTrue("$lines", lines.any { it == "widget session: connected via GATEWAY" })
+    }
+
+    @Test
+    fun a_send_the_source_refuses_logs_why_and_never_says_published() = runTest {
+        // An entity whose availability topic has not been heard yet is refused before anything goes out.
+        val withAvailability = """{"command_topic":"sw/1/set","state_topic":"sw/1","availability_topic":"bridge/state","unique_id":"$switchId","name":"Kettle"}"""
+        val lines = mutableListOf<String>()
+        val h = harness(log = { lines += it }, connect = { t ->
+            t.fake.retain(configTopic, withAvailability)
+            t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+        })
+        val result = h.entities.send(switchId, Command.TurnOn())
+        assertEquals(SendResult.NotConfirmed, result)
+        assertTrue("$lines", lines.any { it.startsWith("widget send $switchId: rejected (unavailable)") })
+        assertTrue("$lines", lines.none { "published" in it })
+    }
+
+    @Test
+    fun a_session_logs_when_its_first_live_state_arrived() = runTest {
+        // A session that hears no state topic at all is the bug to catch on the phone; one that hears them late too.
+        val lines = mutableListOf<String>()
+        val h = harness(log = { lines += it })
+        h.entities.refresh(setOf(switchId))
+        assertTrue("$lines", lines.any { it.matches(Regex("widget session: first live state \\+\\d+ms")) })
+    }
+
+    @Test
+    fun a_session_that_heard_no_state_says_so() = runTest {
+        val lines = mutableListOf<String>()
+        val h = harness(log = { lines += it }, connect = { t ->
+            t.fake.retain(configTopic, config)
+            t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+        })
+        h.entities.refresh(setOf(switchId))
+        assertTrue("$lines", lines.any { it == "widget session: no live state" })
+    }
+
+    @Test
+    fun a_refresh_logs_how_many_tiles_got_a_live_state() = runTest {
+        val lines = mutableListOf<String>()
+        val h = harness(log = { lines += it })
+        h.entities.refresh(setOf(switchId, "missing"))
+        assertTrue("$lines", lines.any { it.startsWith("widget refresh: 1/2 live, settled") })
+    }
+
     private val tap = SendLimits(sendBy = 5.seconds, total = 8.seconds)
+
+    @Test
+    fun a_tap_waits_to_hear_the_entity_is_available_before_publishing() = runTest {
+        // Zigbee2MQTT: every entity's availability is the retained bridge/state, replayed a moment after connecting.
+        // Sent before it, the tap was refused as "unavailable" on the phone and nothing went out.
+        val withAvailability = """{"command_topic":"sw/1/set","state_topic":"sw/1","availability_topic":"bridge/state","unique_id":"$switchId","name":"Kettle"}"""
+        val h = harness(connect = { t ->
+            t.fake.retain(configTopic, withAvailability)
+            t.fake.setLink(LinkState.Connected(TransportMode.DIRECT))
+            backgroundScope.launch {
+                delay(300)
+                t.fake.deliver("bridge/state", "online", retain = true)
+                var seen = 0
+                while (true) {
+                    val new = t.fake.published.drop(seen)
+                    seen += new.size
+                    new.filter { it.topic == "sw/1/set" }.forEach { t.fake.deliver("sw/1", it.payloadString()) }
+                    delay(50)
+                }
+            }
+        })
+        val result = h.entities.send(switchId, Command.TurnOn(), tap)
+        assertTrue("$result", result is SendResult.Confirmed)
+    }
+
 
     @Test
     fun a_limited_send_that_cannot_connect_in_time_is_not_sent() = runTest {
