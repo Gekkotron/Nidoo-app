@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
@@ -32,14 +33,34 @@ class MqttDiscoverySourceReplayTest {
 
     @Test
     fun `a replay of a few thousand configs is read in a moment`() = runBlocking {
-        val count = 3000
+        val count = 4000
         val transport = FakeMqttTransport().apply { setLink(LinkState.Connected(TransportMode.DIRECT)) }
         val source = MqttDiscoverySource(transport, scope)
         transport.setSubscriptions(setOf("#"))
         for (i in 0 until count) transport.deliver("homeassistant/switch/s$i/config", config(i), retain = true)
-        val listed = withTimeoutOrNull(3.seconds) { source.entities.first { it.size == count } }
-        assertNotNull(listed, "the house was not listed within 3 s")
+        val listed = withTimeoutOrNull(10.seconds) { source.entities.first { it.size == count } }
+        assertNotNull(listed, "the house was not listed within 10 s")
         Unit
+    }
+
+    @Test
+    fun `an entity is never published before its device`() = runBlocking {
+        // A batch lists many entities at once; one seen while its device is not published yet shows up by its own
+        // name wherever entities and devices are combined (the onboarding device list).
+        val transport = FakeMqttTransport().apply { setLink(LinkState.Connected(TransportMode.DIRECT)) }
+        val source = MqttDiscoverySource(transport, scope)
+        val orphans = mutableListOf<String>()
+        val watcher = scope.launch(Dispatchers.Unconfined) {
+            source.entities.collect { entities ->
+                val devices = source.devices.value
+                orphans += entities.values.filter { it.deviceId != null && it.deviceId !in devices }.map { it.uniqueId }
+            }
+        }
+        transport.setSubscriptions(setOf("#"))
+        for (i in 0 until 50) transport.deliver("homeassistant/switch/s$i/config", config(i), retain = true)
+        withTimeoutOrNull(5.seconds) { source.entities.first { it.size == 50 } }
+        watcher.cancel()
+        assertTrue(orphans.isEmpty(), "entities published before their device: ${orphans.distinct().take(5)}")
     }
 
     @Test

@@ -507,8 +507,10 @@ class MqttDiscoverySource(
         }
         // Lock order is always source -> store; the store never calls back into the source.
         store.setEntities(snapshot.entities.values)
-        _entities.value = snapshot.entities
+        // Devices before the entities that point at them: whoever combines the two never sees an entity whose device
+        // is not published yet (it would be listed under its own name, a whole batch at once).
         _devices.value = snapshot.devices
+        _entities.value = snapshot.entities
         _areas.value = snapshot.areas
         stateTopics.value = store.subscriptionTopics()
     }
