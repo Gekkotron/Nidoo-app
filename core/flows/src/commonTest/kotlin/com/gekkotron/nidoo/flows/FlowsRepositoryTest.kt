@@ -38,6 +38,20 @@ class FlowsRepositoryTest {
             runs += id
             return runGate?.await() ?: result
         }
+
+        val labelWrites = mutableListOf<Pair<String, List<String>>>()
+        val switches = mutableListOf<Pair<String, LabelAction>>()
+        var switchResult: Result<LabelSwitchResult>? = null
+
+        override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> {
+            labelWrites += id to labels
+            return result
+        }
+
+        override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> {
+            switches += label to action
+            return switchResult ?: result.map { LabelSwitchResult(label, action.wire) }
+        }
     }
 
     private fun payload(id: String, name: String = id, enabled: Boolean = true) =
@@ -362,5 +376,71 @@ class FlowsRepositoryTest {
                 throw IllegalStateException("boom")
         }
         assertTrue(repo(boom).setWakeUp("w", 6, 15, listOf(1)).isFailure)
+    }
+
+    private val catalogDoc =
+        """{"labels":[{"id":"winter","name":"Winter","color":"blue","choice":"season"},{"id":"summer","name":"Summer","color":"amber","choice":"season"}],"choices":[{"id":"season","name":"Season","current":"winter"}]}"""
+
+    @Test
+    fun `the label catalog reaches the snapshot`() = runTest {
+        val r = repo()
+        assertTrue(r.flows.value.catalog.isEmpty)
+        r.onLabels(catalogDoc)
+        assertEquals(listOf("winter", "summer"), r.flows.value.catalog.labels.map { it.id })
+        assertEquals("winter", r.flows.value.catalog.choices.single().current)
+    }
+
+    @Test
+    fun `a deleted catalog is empty and a malformed one keeps the last good one`() = runTest {
+        val logs = mutableListOf<String>()
+        val r = FlowsRepository(FakeClient(), backgroundScope, log = { logs += it })
+        r.onLabels(catalogDoc)
+        r.onLabels("{")
+        assertEquals(2, r.flows.value.catalog.labels.size)
+        assertTrue(logs.single().contains("label catalog"))
+        r.onLabels("")
+        assertTrue(r.flows.value.catalog.isEmpty)
+        r.onLabels(catalogDoc)
+        r.onLabels(null)
+        assertTrue(r.flows.value.catalog.isEmpty)
+    }
+
+    @Test
+    fun `the catalog does not settle the flows and clear forgets it`() = runTest {
+        val r = repo()
+        r.onLabels(catalogDoc)
+        assertFalse(r.flows.value.isSettled)
+        r.clear()
+        assertTrue(r.flows.value.catalog.isEmpty)
+    }
+
+    @Test
+    fun `flow labels are read from the retained flow`() = runTest {
+        val r = repo()
+        r.onRetained("heat", """{"id":"heat","name":"Heat","labels":["winter"]}""")
+        assertEquals(listOf("winter"), r.flows.value.flows.single().labels)
+    }
+
+    @Test
+    fun `setLabels and switchLabel forward to the client`() = runTest {
+        val client = FakeClient()
+        val r = repo(client)
+        assertTrue(r.setLabels("heat", listOf("winter")).isSuccess)
+        assertEquals(listOf("heat" to listOf("winter")), client.labelWrites)
+        client.switchResult = Result.success(LabelSwitchResult("summer", "pick", enabled = listOf("cool")))
+        assertEquals(listOf("cool"), r.switchLabel("summer", LabelAction.Pick).getOrThrow().enabled)
+        assertEquals(listOf("summer" to LabelAction.Pick), client.switches)
+    }
+
+    @Test
+    fun `setLabels and switchLabel turn a client exception into a failure`() = runTest {
+        val throwing = object : FlowsClient {
+            override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = error("x")
+            override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> = error("boom")
+            override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> = error("boom")
+        }
+        val r = repo(throwing)
+        assertTrue(r.setLabels("a", emptyList()).isFailure)
+        assertTrue(r.switchLabel("a", LabelAction.On).isFailure)
     }
 }

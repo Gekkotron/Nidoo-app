@@ -18,4 +18,25 @@
     <string name="wake_up_pick_a_day">Choisissez au moins un jour</string>
     <string name="wake_up_save_failed">Impossible d'enregistrer le réveil</string>
     <string name="wake_up_hub_outdated">Mettez à jour votre hub Nidoo pour modifier les réveils depuis l'app</string>
+    <string name="labels_filter_all">Toutes les étiquettes</string>
+    <string name="labels_needs_two">Il faut deux étiquettes</string>
+    <string name="labels_turn_all_on">Tout activer</string>
+    <string name="labels_turn_all_off">Tout désactiver</string>
+    <string name="labels_title">Étiquettes</string>
+    <string name="labels_edit_action">Modifier les étiquettes</string>
+    <string name="labels_save">Enregistrer</string>
+    <string name="labels_save_failed">Impossible d'enregistrer les étiquettes</string>
+    <string name="labels_switch_failed">Impossible de basculer l'étiquette</string>
+    <string name="labels_hub_outdated">Mettez à jour votre hub Nidoo pour utiliser les étiquettes depuis l'app</string>
+    <string name="label_switch_picked">%1$s choisi</string>
+    <string name="label_switch_sentence">%1$s : %2$s.</string>
+    <string name="label_switch_on_one">%1$d activée</string>
+    <string name="label_switch_on_many">%1$d activées</string>
+    <string name="label_switch_off_one">%1$d désactivée</string>
+    <string name="label_switch_off_many">%1$d désactivées</string>
+    <string name="label_switch_nothing">rien à changer</string>
+    <string name="label_switch_not_changed_one">%1$d non modifiée</string>
+    <string name="label_switch_not_changed_many">%1$d non modifiées</string>
+    <string name="label_reason_invalid">invalide</string>
+    <string name="label_skipped_flow">%1$s (%2$s)</string>
 </resources>

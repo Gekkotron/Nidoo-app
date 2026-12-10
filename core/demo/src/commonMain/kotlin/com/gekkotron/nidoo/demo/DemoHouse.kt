@@ -88,6 +88,7 @@ class DemoHouse(
         waterHeater("demo_water_heater", "Water heater", "Garage", "demo/water_heater")
         vacuum("Living room", "demo/living/vacuum")
         dashboards()
+        flows()
         climatZone()
         override("demo_outdoor_temperature", """{"cardStyle":"hero_weather"}""")
         override("demo_living_lamp", """{"favorite":true}""")
@@ -203,7 +204,35 @@ class DemoHouse(
         extras += DemoMessage("nidoo/ui/_areas", """{"areas":[$areas]}""")
     }
 
-    /** Two retained dashboards the way the hub publishes them; no flow buttons, the demo has no flows. */
+    /**
+     * A few retained flows and the label catalog, the way the hub publishes them: a Season choice (Winter, picked, and
+     * Summer) and a standalone Holidays label. Only the fields the app reads; the demo has no flow engine, and its
+     * flow writes are applied by the app's demo client.
+     */
+    private fun flows() {
+        fun flow(id: String, name: String, area: String, enabled: Boolean, vararg labels: String) {
+            val labelList = labels.joinToString(",") { "\"$it\"" }
+            extras += DemoMessage(
+                "nidoo/automation/$id",
+                """{"id":"$id","name":"$name","area":"$area","enabled":$enabled,"labels":[$labelList],"nodes":[],"edges":[]}""",
+            )
+        }
+        flow("demo_morning_heating", "Morning heating", "living_room", true, "winter")
+        flow("demo_night_setback", "Night setback", "bedroom", true, "winter")
+        flow("demo_afternoon_cooling", "Afternoon cooling", "living_room", false, "summer")
+        flow("demo_shade_shutters", "Close shutters in the heat", "living_room", false, "summer")
+        flow("demo_presence_lights", "Presence lights", "hallway", false, "holidays")
+        flow("demo_morning_coffee", "Morning coffee", "kitchen", true)
+        extras += DemoMessage(
+            "nidoo/flow_labels",
+            """{"labels":[{"id":"winter","name":"Winter","color":"blue","choice":"season"},""" +
+                """{"id":"summer","name":"Summer","color":"amber","choice":"season"},""" +
+                """{"id":"holidays","name":"Holidays","color":"green"}],""" +
+                """"choices":[{"id":"season","name":"Season","current":"winter"}]}""",
+        )
+    }
+
+    /** Two retained dashboards the way the hub publishes them; no flow buttons. */
     private fun dashboards() {
         fun w(id: String, kind: String, span: String, config: String, row: Int? = null, col: Int? = null) =
             """{"id":"$id","kind":"$kind","span":"$span","config":$config""" +

@@ -42,8 +42,10 @@ import com.gekkotron.nidoo.data.isLikelyLocalHost
 import com.gekkotron.nidoo.data.nidooCachePath
 import com.gekkotron.nidoo.data.nidooDataPath
 import com.gekkotron.nidoo.data.nidooDeviceOnlyPath
+import com.gekkotron.nidoo.flows.DemoFlowsClient
 import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.flows.HttpFlowsClient
+import com.gekkotron.nidoo.flows.RoutingFlowsClient
 import com.gekkotron.nidoo.assist.AssistClient
 import com.gekkotron.nidoo.assist.HttpAssistClient
 import com.gekkotron.nidoo.feature.alerts.presentation.NoNotificationPermission
@@ -132,11 +134,20 @@ fun iosModule(mqttPortFactory: () -> MqttClientPort): Module = module {
     }
     single {
         val lanOrGateway: KtorLanOrGatewayGet = get()
-        val client = HttpFlowsClient(
+        val profiles: ProfileRepository = get()
+        val hub = HttpFlowsClient(
             baseUrl = hubBaseUrl(),
             post = { url, json -> lanOrGateway.post(url, json) },
         )
-        FlowsRepository(client, get(), log = { iosLog("NidooFlows", it) })
+        // The demo house has no hub: its flow writes are applied on the demo broker.
+        lateinit var repository: FlowsRepository
+        val demo = DemoFlowsClient({ repository.flows.value }, get<MqttTransport>())
+        val client = RoutingFlowsClient {
+            val ready = profiles.state.first { it !is ProfileState.Loading } as? ProfileState.Ready
+            if (ready?.profile == ConnectionProfile.Demo) demo else hub
+        }
+        repository = FlowsRepository(client, get(), log = { iosLog("NidooFlows", it) })
+        repository
     }
     single {
         EntitySourceSession(

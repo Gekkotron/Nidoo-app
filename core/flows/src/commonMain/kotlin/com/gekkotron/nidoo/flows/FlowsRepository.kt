@@ -24,6 +24,8 @@ data class FlowsSnapshot(
     val isSettled: Boolean,
     val flows: List<FlowDto>,
     val inFlight: Set<String> = emptySet(),
+    /** The hub's label catalog; empty for a hub without labels. */
+    val catalog: FlowLabelCatalog = FlowLabelCatalog(),
     /**
      * Version of the repository state this was built from. It takes part in equality on purpose:
      * the repository refuses stale publishes by version, and two snapshots with equal content but
@@ -61,6 +63,8 @@ class FlowsRepository(
          * the replay window ([confirmAfter]) is over.
          */
         val unconfirmed: Set<String> = emptySet(),
+        /** The retained label catalog, or empty. */
+        val catalog: FlowLabelCatalog = FlowLabelCatalog(),
         /** Bumped by every transform so a late publish can't overwrite a newer snapshot. */
         val version: Long = 0L,
     ) {
@@ -70,9 +74,10 @@ class FlowsRepository(
             inFlight: Map<String, Boolean> = this.inFlight,
             echoes: Map<String, FlowDto?> = this.echoes,
             unconfirmed: Set<String> = this.unconfirmed,
-        ) = State(server, settled, inFlight, echoes, unconfirmed, version)
+            catalog: FlowLabelCatalog = this.catalog,
+        ) = State(server, settled, inFlight, echoes, unconfirmed, catalog, version)
 
-        fun withVersion(v: Long) = State(server, settled, inFlight, echoes, unconfirmed, v)
+        fun withVersion(v: Long) = State(server, settled, inFlight, echoes, unconfirmed, catalog, v)
 
         fun toSnapshot() = FlowsSnapshot(
             isSettled = settled,
@@ -80,6 +85,7 @@ class FlowsRepository(
                 .map { f -> inFlight[f.id]?.let { f.copy(enabled = it) } ?: f }
                 .sortedWith(compareBy<FlowDto> { it.name.lowercase() }.thenBy { it.id }),
             inFlight = inFlight.keys,
+            catalog = catalog,
             version = version,
         )
     }
@@ -126,6 +132,16 @@ class FlowsRepository(
         cancelTimer()
     }
 
+    /** The catalog never settles the flows: a hub without labels publishes none. */
+    override fun onLabels(payload: String?) {
+        val catalog = parseFlowLabelCatalog(payload)
+        if (catalog == null) {
+            log("dropping malformed label catalog")
+            return
+        }
+        update { s -> s.copy(catalog = catalog) }
+    }
+
     override fun markLinkUp() {
         // Every row now has to be replayed by the broker to stay; see [State.unconfirmed].
         update { s -> s.copy(unconfirmed = s.server.keys) }
@@ -159,7 +175,9 @@ class FlowsRepository(
     override fun clear() {
         cancelTimer()
         confirmTimer.getAndUpdate { null }?.cancel()
-        update { s -> s.copy(server = emptyMap(), settled = false, echoes = emptyMap(), unconfirmed = emptySet()) }
+        update { s ->
+            s.copy(server = emptyMap(), settled = false, echoes = emptyMap(), unconfirmed = emptySet(), catalog = FlowLabelCatalog())
+        }
     }
 
     private fun cancelTimer() {
@@ -220,6 +238,29 @@ class FlowsRepository(
     suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>): Result<Unit> = scope.async {
         try {
             client.setWakeUp(id, hour, minute, days)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }.await()
+
+    /**
+     * Sets the labels flow [id] carries. Changes no state: the flow arrives again through its retained payload.
+     * Lives in the repository's scope like [run].
+     */
+    suspend fun setLabels(id: String, labels: List<String>): Result<Unit> = inScope { client.setLabels(id, labels) }
+
+    /**
+     * Switches [label] on the hub. Changes no state: the flows and the catalog arrive again through their retained
+     * payloads. Lives in the repository's scope like [run].
+     */
+    suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> =
+        inScope { client.switchLabel(label, action) }
+
+    private suspend fun <T> inScope(call: suspend () -> Result<T>): Result<T> = scope.async {
+        try {
+            call()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

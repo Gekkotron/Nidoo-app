@@ -3,6 +3,7 @@ package com.gekkotron.nidoo.source
 import com.gekkotron.nidoo.climate.ClimateSink
 import com.gekkotron.nidoo.climate.ClimateTopics
 import com.gekkotron.nidoo.dashboards.DashboardsSink
+import com.gekkotron.nidoo.flows.FLOW_LABELS_TOPIC
 import com.gekkotron.nidoo.flows.FlowsSink
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.AreasDocument
@@ -371,11 +372,12 @@ class MqttDiscoverySource(
             val flowId = flowIdOf(topic)
             val dashboardId = dashboardIdOf(topic)
             val climateDocument = isClimateDocument(topic)
+            val labelCatalog = topic == FLOW_LABELS_TOPIC
             val ignoredDocument = flowId == null && dashboardId == null && isIgnoredUiDocument(topic)
             // The phone no longer owns voice shortcuts; retained ones still match `nidoo/#` and are dropped untouched.
             if (topic.startsWith(RETIRED_VOICE_SHORTCUT_PREFIX)) return
-            // flows and dashboards are never cached; the broker's retained replay is the truth
-            if ((flowId != null || dashboardId != null || climateDocument) && restored) return
+            // flows, their label catalog and dashboards are never cached; the broker's retained replay is the truth
+            if ((flowId != null || dashboardId != null || climateDocument || labelCatalog) && restored) return
             if (ignoredDocument) {
                 if (!restored && ignoredReported.add(topic)) report("$topic: not an override, ignored")
                 return
@@ -391,6 +393,7 @@ class MqttDiscoverySource(
             if (payload.isEmpty()) payloads.remove(topic) else payloads[topic] = payload
             when {
                 flowId != null -> flowsSink?.onRetained(flowId, payload.ifEmpty { null })
+                labelCatalog -> flowsSink?.onLabels(payload.ifEmpty { null })
                 topic == AREAS_TOPIC -> onAreas(payload)
                 dashboardId != null -> dashboardsSink?.onRetained(dashboardId, payload.ifEmpty { null })
                 climateDocument -> ClimateTopics.parse(topic)?.let { (zone, doc) ->
