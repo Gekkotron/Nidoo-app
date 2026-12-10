@@ -1,5 +1,6 @@
 package com.gekkotron.nidoo.feature.home.presentation
 
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.Capabilities
 import com.gekkotron.nidoo.model.Command
@@ -14,34 +15,6 @@ import com.gekkotron.nidoo.model.StateValue
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import com.gekkotron.nidoo.model.UiOverride
 import com.gekkotron.nidoo.format.FormatLocale
-import com.gekkotron.nidoo.format.stripMarks
-
-/** A room card's icon (rooms design §6.2): the area's own key when known, else guessed from its name. */
-enum class RoomIcon(private vararg val keywords: String) {
-    // Order matters: the first keyword found in the name wins ("salle de bain" before anything shorter).
-    BATHROOM("salle de bain", "salle d'eau", "bath", "douche", "shower"),
-    TOILET("wc", "toilet"),
-    BEDROOM("chambre", "bedroom"),
-    LIVING_ROOM("salon", "sejour", "living", "lounge"),
-    KITCHEN("cuisine", "kitchen"),
-    OFFICE("bureau", "office", "study"),
-    GARAGE("garage"),
-    GARDEN("jardin", "garden", "terrasse", "terrace"),
-    ENTRANCE("entree", "entrance", "hall"),
-    LAUNDRY("buanderie", "laundry"),
-    GENERIC,
-    ;
-
-    val key: String get() = name.lowercase()
-
-    companion object {
-        fun of(areaIcon: String?, areaName: String?): RoomIcon {
-            entries.firstOrNull { it != GENERIC && it.key == areaIcon }?.let { return it }
-            val name = areaName?.let { stripMarks(it.lowercase()) } ?: return GENERIC
-            return entries.firstOrNull { icon -> icon.keywords.any { it in name } } ?: GENERIC
-        }
-    }
-}
 
 /** One device a whole-room button acts on. For a shutter, [on] means "not closed" (rooms design §6.3). */
 data class RoomTarget(

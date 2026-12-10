@@ -149,4 +149,25 @@ class HttpFlowsClientTest {
         assertEquals(422, (client().switchLabel("ete", LabelAction.On).exceptionOrNull() as FlowsHttpError).status)
         assertEquals("""{"action":"on"}""", posts.single().second)
     }
+
+    @Test
+    fun `setArea posts the room id to the flow's area route`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(200, emptyMap(), """{"id":"heat"}""")
+        assertTrue(client().setArea("heat", "living room").isSuccess)
+        assertEquals("http://192.168.1.91:8081/api/v1/flows/heat/area" to """{"area":"living room"}""", posts.single())
+    }
+
+    @Test
+    fun `setArea with no room sends an explicit null`(): Unit = runBlocking {
+        assertTrue(client().setArea("heat", null).isSuccess)
+        assertEquals("""{"area":null}""", posts.single().second)
+    }
+
+    @Test
+    fun `setArea answered 404 or 422 is a FlowsHttpError`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(404, emptyMap())
+        assertEquals(404, (client().setArea("heat", "kitchen").exceptionOrNull() as FlowsHttpError).status)
+        answer = HttpPostResult.Response(422, emptyMap())
+        assertEquals(422, (client().setArea("heat", "ghost").exceptionOrNull() as FlowsHttpError).status)
+    }
 }

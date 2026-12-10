@@ -12,7 +12,7 @@ import com.gekkotron.nidoo.designsystem.NidooTheme
 import com.gekkotron.nidoo.designsystem.ThemeChoice
 import com.gekkotron.nidoo.feature.home.presentation.CardValue
 import com.gekkotron.nidoo.feature.home.presentation.RoomCardUi
-import com.gekkotron.nidoo.feature.home.presentation.RoomIcon
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.feature.home.presentation.RoomTarget
 import com.gekkotron.nidoo.model.CoverState
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA

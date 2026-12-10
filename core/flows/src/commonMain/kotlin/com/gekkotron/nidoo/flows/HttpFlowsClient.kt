@@ -11,13 +11,17 @@ private class EnabledBody(val enabled: Boolean)
 @Serializable
 private class WakeUpBody(val hour: Int, val minute: Int, val days: List<Int>)
 
+/** [area] has no default, so a null is sent as `"area":null` (the hub refuses `{}`). */
+@Serializable
+private class AreaBody(val area: String?)
+
 @Serializable
 private class LabelsBody(val labels: List<String>)
 
 @Serializable
 private class SwitchBody(val action: String)
 
-/** Over the hub's `POST /api/v1/flows/<id>/{enabled,run,wake-up,labels}` and `/api/v1/flow-labels/<id>/switch` routes. */
+/** Over the hub's `POST /api/v1/flows/<id>/{enabled,run,wake-up,area,labels}` and `/api/v1/flow-labels/<id>/switch` routes. */
 class HttpFlowsClient(
     private val baseUrl: suspend () -> String?,
     private val post: suspend (url: String, json: String) -> HttpPostResult,
@@ -29,6 +33,9 @@ class HttpFlowsClient(
 
     override suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>): Result<Unit> =
         postTo(id, "wake-up", flowsJson.encodeToString(WakeUpBody(hour, minute, days)))
+
+    override suspend fun setArea(id: String, area: String?): Result<Unit> =
+        postTo(id, "area", flowsJson.encodeToString(AreaBody(area)))
 
     override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> =
         postTo(id, "labels", flowsJson.encodeToString(LabelsBody(labels)))

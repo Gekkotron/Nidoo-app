@@ -1,5 +1,6 @@
 package com.gekkotron.nidoo.feature.automations.presentation
 
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.flows.LabelAction
 import com.gekkotron.nidoo.flows.SkippedFlow
 import com.gekkotron.nidoo.flows.WakeUpTime
@@ -36,6 +37,7 @@ data class LabelUi(val id: String, val name: String, val color: String)
 /**
  * [area] is set only under the All chip; [toggleEnabled] is false offline or while a request runs. [labels] are the
  * catalog labels the flow carries, in catalog order; [canEditLabels] is false offline or when the hub has no labels.
+ * [canMove] (online) lets a long press open the flow's [RoomMenu].
  */
 data class AutomationRow(
     val id: String,
@@ -45,6 +47,25 @@ data class AutomationRow(
     val toggleEnabled: Boolean,
     val labels: List<LabelUi> = emptyList(),
     val canEditLabels: Boolean = false,
+    val canMove: Boolean = false,
+)
+
+/** A room the [RoomMenu] offers, with the icon Home's room card draws. */
+data class RoomOption(val id: String, val name: String, val icon: RoomIcon)
+
+/**
+ * The sheet a long press opens, like the web UI's ⋯ menu: move the flow to a room (or to none), or open its labels.
+ * [rooms] are the house's rooms in Home's order; [current] is the flow's room when it is one of them, else null ("No
+ * room" is checked). [saving] while the hub moves it; [error] when it refused.
+ */
+data class RoomMenu(
+    val flowId: String,
+    val flowName: String,
+    val rooms: List<RoomOption>,
+    val current: String?,
+    val canEditLabels: Boolean,
+    val saving: Boolean = false,
+    val error: StringResource? = null,
 )
 
 /** The label switch shown above the list while a label filter is on; [enabled] is false offline or while one runs. */
@@ -129,4 +150,7 @@ data class AutomationsUiState(
     val selectedLabel: String? = null,
     val labelSwitch: LabelSwitchUi? = null,
     val labelEditor: LabelEditor? = null,
+    /** The house's rooms (Unassigned left out), in Home's order: what the [RoomMenu] offers. */
+    val rooms: List<RoomOption> = emptyList(),
+    val roomMenu: RoomMenu? = null,
 )

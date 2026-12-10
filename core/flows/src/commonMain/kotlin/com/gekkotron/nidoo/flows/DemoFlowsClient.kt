@@ -34,6 +34,11 @@ class DemoFlowsClient(
         publish(flow(id).copy(enabled = enabled))
     }
 
+    /** The demo house has no area list to check against, so any room id (or none) is taken as is. */
+    override suspend fun setArea(id: String, area: String?): Result<Unit> = runCatching {
+        publish(flow(id).copy(area = area))
+    }
+
     /** Like the hub: sorted and de-duplicated; a label the catalog lacks is refused unless the flow already carries it. */
     override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> = runCatching {
         val flow = flow(id)

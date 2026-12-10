@@ -246,6 +246,12 @@ class FlowsRepository(
     }.await()
 
     /**
+     * Files flow [id] under room [area] (null for none). Changes no state: the flow arrives again through its retained
+     * payload. Lives in the repository's scope like [run].
+     */
+    suspend fun setArea(id: String, area: String?): Result<Unit> = inScope { client.setArea(id, area) }
+
+    /**
      * Sets the labels flow [id] carries. Changes no state: the flow arrives again through its retained payload.
      * Lives in the repository's scope like [run].
      */

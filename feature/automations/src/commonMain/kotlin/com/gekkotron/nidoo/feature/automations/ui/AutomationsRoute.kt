@@ -33,5 +33,9 @@ fun AutomationsRoute(
         onLabelEditorToggled = viewModel::onLabelEditorToggled,
         onLabelEditorDismissed = viewModel::onLabelEditorDismissed,
         onLabelEditorSave = viewModel::onLabelEditorSave,
+        onRoomMenu = viewModel::onRoomMenu,
+        onRoomPicked = viewModel::onRoomPicked,
+        onRoomMenuDismissed = viewModel::onRoomMenuDismissed,
+        onRoomMenuEditLabels = viewModel::onRoomMenuEditLabels,
     )
 }

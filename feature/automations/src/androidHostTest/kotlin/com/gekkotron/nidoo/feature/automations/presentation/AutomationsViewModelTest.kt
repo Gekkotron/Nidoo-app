@@ -1,10 +1,13 @@
 package com.gekkotron.nidoo.feature.automations.presentation
 
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.automations_toggle_failed
 import com.gekkotron.nidoo.feature.automations.resources.labels_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
 import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
+import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowsClient
@@ -64,6 +67,15 @@ private class FakeFlowsClient : FlowsClient {
     override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> {
         labelWrites += id to labels
         return labelsResult
+    }
+
+    val areaWrites = mutableListOf<Pair<String, String?>>()
+    var areaGate: CompletableDeferred<Result<Unit>>? = null
+    var areaResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun setArea(id: String, area: String?): Result<Unit> {
+        areaWrites += id to area
+        return areaGate?.await() ?: areaResult
     }
 
     override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> {
@@ -595,5 +607,102 @@ class AutomationsViewModelTest {
         vm.onEditLabels("cool")
         repo.onRetained("cool", null)
         assertNull(vm.state.value.labelEditor)
+    }
+
+    @Test
+    fun `the room menu lists every room with Home's icon and checks the flow's room`() = runTest(dispatcher) {
+        areas.value = listOf(Area("living", "Salon"), Area("kitchen", "Kitchen", icon = "garage"), Area(UNASSIGNED_AREA, "Unassigned"))
+        val (vm, repo) = vm()
+        repo.flow("a", "Morning", "kitchen")
+        assertTrue(vm.state.value.rows.single().canMove)
+        vm.onRoomMenu("a")
+        val menu = vm.state.value.roomMenu!!
+        assertEquals("Morning", menu.flowName)
+        assertEquals(
+            listOf(RoomOption("living", "Salon", RoomIcon.LIVING_ROOM), RoomOption("kitchen", "Kitchen", RoomIcon.GARAGE)),
+            menu.rooms,
+        )
+        assertEquals("kitchen", menu.current)
+        assertFalse(menu.canEditLabels)
+    }
+
+    @Test
+    fun `a flow in a room the house no longer has is in no room`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A", "attic")
+        vm.onRoomMenu("a")
+        assertNull(vm.state.value.roomMenu!!.current)
+    }
+
+    @Test
+    fun `picking a room moves the flow - waits for the hub - then closes`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A", "living")
+        vm.onRoomMenu("a")
+        client.areaGate = CompletableDeferred()
+        vm.onRoomPicked("kitchen")
+        assertTrue(vm.state.value.roomMenu!!.saving)
+        vm.onRoomPicked("living")
+        assertEquals(listOf<Pair<String, String?>>("a" to "kitchen"), client.areaWrites, "a second pick while one runs is ignored")
+        client.areaGate!!.complete(Result.success(Unit))
+        assertNull(vm.state.value.roomMenu)
+    }
+
+    @Test
+    fun `no room sends null and the current room sends nothing`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A", "living")
+        vm.onRoomMenu("a")
+        vm.onRoomPicked("living")
+        assertNull(vm.state.value.roomMenu)
+        assertTrue(client.areaWrites.isEmpty())
+        vm.onRoomMenu("a")
+        vm.onRoomPicked(null)
+        assertEquals(listOf<Pair<String, String?>>("a" to null), client.areaWrites)
+    }
+
+    @Test
+    fun `a failed move keeps the menu open with the reason`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A")
+        vm.onRoomMenu("a")
+        client.areaResult = Result.failure(FlowsHttpError(404))
+        vm.onRoomPicked("kitchen")
+        assertEquals(Res.string.rooms_hub_outdated, vm.state.value.roomMenu!!.error)
+        assertFalse(vm.state.value.roomMenu!!.saving)
+        client.areaResult = Result.failure(FlowsHttpError(422))
+        vm.onRoomPicked("kitchen")
+        assertEquals(Res.string.rooms_move_failed, vm.state.value.roomMenu!!.error)
+        vm.onRoomMenuDismissed()
+        assertNull(vm.state.value.roomMenu)
+    }
+
+    @Test
+    fun `offline no room menu opens`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A")
+        link.value = LinkState.Offline("down")
+        assertFalse(vm.state.value.rows.single().canMove)
+        vm.onRoomMenu("a")
+        assertNull(vm.state.value.roomMenu)
+    }
+
+    @Test
+    fun `the room menu closes when its flow is deleted`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A")
+        vm.onRoomMenu("a")
+        repo.onRetained("a", null)
+        assertNull(vm.state.value.roomMenu)
+    }
+
+    @Test
+    fun `the room menu hands over to the labels editor when the hub has labels`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onRoomMenu("heat")
+        assertTrue(vm.state.value.roomMenu!!.canEditLabels)
+        vm.onRoomMenuEditLabels()
+        assertNull(vm.state.value.roomMenu)
+        assertEquals("heat", vm.state.value.labelEditor!!.flowId)
     }
 }

@@ -1,8 +1,8 @@
 package com.gekkotron.nidoo.flows
 
 /**
- * The writes the app makes to the hub's flows: flip one on or off, run one, re-time a wake-up alarm, set the labels a
- * flow carries, or switch a label.
+ * The writes the app makes to the hub's flows: flip one on or off, run one, re-time a wake-up alarm, file one under a
+ * room, set the labels a flow carries, or switch a label.
  */
 interface FlowsClient {
     suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit>
@@ -13,6 +13,10 @@ interface FlowsClient {
     /** Re-times wake-up alarm [id] on the hub. [days] is 0 = Sunday .. 6 = Saturday. */
     suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>): Result<Unit> =
         Result.failure(UnsupportedOperationException("setWakeUp"))
+
+    /** Files flow [id] under room [area] (an area id), or under none with null (`404` from a hub older than rooms). */
+    suspend fun setArea(id: String, area: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("setArea"))
 
     /** Sets the label ids flow [id] carries (`404` from a hub older than labels). */
     suspend fun setLabels(id: String, labels: List<String>): Result<Unit> =
@@ -28,6 +32,7 @@ class RoutingFlowsClient(private val pick: suspend () -> FlowsClient) : FlowsCli
     override suspend fun setEnabled(id: String, enabled: Boolean) = pick().setEnabled(id, enabled)
     override suspend fun run(id: String) = pick().run(id)
     override suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>) = pick().setWakeUp(id, hour, minute, days)
+    override suspend fun setArea(id: String, area: String?) = pick().setArea(id, area)
     override suspend fun setLabels(id: String, labels: List<String>) = pick().setLabels(id, labels)
     override suspend fun switchLabel(label: String, action: LabelAction) = pick().switchLabel(label, action)
 }

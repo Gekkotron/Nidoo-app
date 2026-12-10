@@ -2,11 +2,14 @@ package com.gekkotron.nidoo.feature.automations.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.automations_toggle_failed
 import com.gekkotron.nidoo.feature.automations.resources.labels_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
 import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
+import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowDto
@@ -33,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 
 class AutomationsViewModel internal constructor(
     private val repo: FlowsRepository,
@@ -51,6 +55,11 @@ class AutomationsViewModel internal constructor(
     private val switching = MutableStateFlow(false)
     private val labelEditor = MutableStateFlow<LabelEditor?>(null)
 
+    /** The open room menu: its flow and what it was doing. The rooms and the checked one come from the hub's state. */
+    private class MenuRequest(val flowId: String, val flowName: String, val area: String?, val saving: Boolean = false, val error: StringResource? = null)
+
+    private val roomMenu = MutableStateFlow<MenuRequest?>(null)
+
     /** The screen built from the hub's state, with the ids of every flow (an editor closes when its flow goes). */
     private val base: Flow<Pair<AutomationsUiState, Set<String>>> =
         combine(repo.flows, areas, link, selected, selectedLabel) { snap, areaList, linkState, sel, label ->
@@ -58,15 +67,16 @@ class AutomationsViewModel internal constructor(
         }
 
     private val overlays = combine(section, editor, labelEditor, switching, toast) { sec, ed, labels, busy, msg ->
-        Overlays(sec, ed, labels, busy, msg)
-    }
+        Overlays(sec, ed, labels, busy, msg, menu = null)
+    }.combine(roomMenu) { o, menu -> o.copy(menu = menu) }
 
-    private class Overlays(
+    private data class Overlays(
         val section: RoutineSection,
         val editor: AlarmEditor?,
         val labelEditor: LabelEditor?,
         val switching: Boolean,
         val toast: RoutinesMessage?,
+        val menu: MenuRequest?,
     )
 
     val state: StateFlow<AutomationsUiState> =
@@ -78,6 +88,17 @@ class AutomationsViewModel internal constructor(
                 editor = o.editor?.takeIf { e -> ui.alarms.any { it.id == e.id } },
                 labelEditor = o.labelEditor?.takeIf { e -> e.flowId in flowIds },
                 labelSwitch = if (o.switching) ui.labelSwitch?.disabled() else ui.labelSwitch,
+                roomMenu = o.menu?.takeIf { it.flowId in flowIds }?.let { m ->
+                    RoomMenu(
+                        flowId = m.flowId,
+                        flowName = m.flowName,
+                        rooms = ui.rooms,
+                        current = m.area?.takeIf { a -> ui.rooms.any { it.id == a } },
+                        canEditLabels = ui.labelChips.isNotEmpty() && !ui.isOffline,
+                        saving = m.saving,
+                        error = m.error,
+                    )
+                },
             )
         }
             .flowOn(dispatcher)
@@ -149,6 +170,46 @@ class AutomationsViewModel internal constructor(
                 },
             )
         }
+    }
+
+    /** Opens the room menu of flow [id]; only online. */
+    fun onRoomMenu(id: String) {
+        if (state.value.isOffline) return
+        val flow = repo.flows.value.flows.firstOrNull { it.id == id } ?: return
+        roomMenu.value = MenuRequest(flow.id, flow.name, flow.area)
+    }
+
+    /** Moves the open menu's flow to room [areaId], or to none with null; picking the checked room just closes. */
+    fun onRoomPicked(areaId: String?) {
+        val shown = state.value.roomMenu ?: return
+        val request = roomMenu.value ?: return
+        if (request.saving || request.flowId != shown.flowId) return
+        if (areaId == shown.current) {
+            roomMenu.value = null
+            return
+        }
+        roomMenu.value = MenuRequest(request.flowId, request.flowName, request.area, saving = true)
+        viewModelScope.launch {
+            repo.setArea(request.flowId, areaId).fold(
+                onSuccess = { roomMenu.update { cur -> if (cur?.flowId == request.flowId) null else cur } },
+                onFailure = { err ->
+                    val res = if (err.isHubTooOld()) Res.string.rooms_hub_outdated else Res.string.rooms_move_failed
+                    roomMenu.update { cur ->
+                        if (cur?.flowId == request.flowId) MenuRequest(cur.flowId, cur.flowName, cur.area, error = res) else cur
+                    }
+                },
+            )
+        }
+    }
+
+    fun onRoomMenuDismissed() = roomMenu.update { null }
+
+    /** Swaps the room menu for the labels sheet of the same flow. */
+    fun onRoomMenuEditLabels() {
+        val request = roomMenu.value ?: return
+        if (request.saving) return
+        roomMenu.value = null
+        onEditLabels(request.flowId)
     }
 
     fun onToastShown() = toast.update { null }
@@ -229,6 +290,7 @@ class AutomationsViewModel internal constructor(
             toggleEnabled = !offline && f.id !in snap.inFlight,
             labels = catalog.ordered.filter { it.id in f.labels }.map { it.toUi() },
             canEditLabels = !offline && !catalog.isEmpty,
+            canMove = !offline,
         )
 
         val rows = when (selectedKey) {
@@ -264,6 +326,7 @@ class AutomationsViewModel internal constructor(
             labelChips = catalog.ordered.map { it.toUi() },
             selectedLabel = labelKey,
             labelSwitch = labelKey?.let { switchFor(catalog, it, enabled = !offline) },
+            rooms = rooms.map { RoomOption(it.id, it.name, RoomIcon.of(it.icon, it.name)) },
         )
     }
 

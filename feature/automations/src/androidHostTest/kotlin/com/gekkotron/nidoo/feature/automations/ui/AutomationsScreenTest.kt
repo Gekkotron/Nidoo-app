@@ -53,6 +53,12 @@ import com.gekkotron.nidoo.feature.automations.resources.labels_edit_action
 import com.gekkotron.nidoo.feature.automations.resources.labels_filter_all
 import com.gekkotron.nidoo.feature.automations.resources.labels_needs_two
 import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
+import com.gekkotron.nidoo.feature.automations.presentation.RoomMenu
+import com.gekkotron.nidoo.feature.automations.presentation.RoomOption
+import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.rooms_move_action
+import com.gekkotron.nidoo.feature.automations.resources.rooms_none
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_body
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_title
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_pick_a_day
@@ -113,14 +119,17 @@ class AutomationsScreenTest {
     private val labelEdits = mutableListOf<String>()
     private val labelToggles = mutableListOf<String>()
     private var labelSaves = 0
+    private val roomMenus = mutableListOf<String>()
+    private val roomPicks = mutableListOf<String?>()
+    private var roomMenuLabels = 0
 
     private val winter = LabelUi("winter", "Winter", "blue")
     private val summer = LabelUi("summer", "Summer", "amber")
     private val holidays = LabelUi("holidays", "Holidays", "green")
 
     private val labelledRows = listOf(
-        AutomationRow("a", "Morning heating", AreaLabel.Named("Living room"), true, true, listOf(winter), canEditLabels = true),
-        AutomationRow("b", "Afternoon cooling", AreaLabel.Named("Living room"), false, true, listOf(summer, holidays), canEditLabels = true),
+        AutomationRow("a", "Morning heating", AreaLabel.Named("Living room"), true, true, listOf(winter), canEditLabels = true, canMove = true),
+        AutomationRow("b", "Afternoon cooling", AreaLabel.Named("Living room"), false, true, listOf(summer, holidays), canEditLabels = true, canMove = true),
     )
 
     private fun labelledState(
@@ -156,6 +165,10 @@ class AutomationsScreenTest {
                     onLabelEditorToggled = { labelToggles += it },
                     onLabelEditorDismissed = {},
                     onLabelEditorSave = { labelSaves++ },
+                    onRoomMenu = { roomMenus += it },
+                    onRoomPicked = { roomPicks += it },
+                    onRoomMenuDismissed = {},
+                    onRoomMenuEditLabels = { roomMenuLabels++ },
                 )
             }
         }
@@ -391,25 +404,58 @@ class AutomationsScreenTest {
         assertEquals(listOf("holidays" to true, "holidays" to false), turnedAll)
     }
 
-    @Test
-    fun `a long press on a row opens its labels and a tap still toggles it`() {
-        show(labelledState(selectedLabel = null, labelSwitch = null))
-        compose.onNodeWithTag("automation_row_b").performTouchInput { longClick() }
-        assertEquals(listOf("b"), labelEdits)
-        compose.onNodeWithTag("automation_row_b").performClick()
-        assertEquals(listOf("b" to true), toggled)
-        compose.onNodeWithTag("automation_row_a").assert(
-            SemanticsMatcher("has the edit labels action") { node ->
-                node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == text(Res.string.labels_edit_action) }
-            },
-        )
+    private fun hasCustomAction(label: String) = SemanticsMatcher("has the $label action") { node ->
+        node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == label }
     }
 
     @Test
-    fun `a row without labels to pick from has no long press`() {
+    fun `a long press on a row opens its room menu and a tap still toggles it`() {
+        show(labelledState(selectedLabel = null, labelSwitch = null))
+        compose.onNodeWithTag("automation_row_b").performTouchInput { longClick() }
+        assertEquals(listOf("b"), roomMenus)
+        compose.onNodeWithTag("automation_row_b").performClick()
+        assertEquals(listOf("b" to true), toggled)
+        compose.onNodeWithTag("automation_row_a")
+            .assert(hasCustomAction(text(Res.string.rooms_move_action)))
+            .assert(hasCustomAction(text(Res.string.labels_edit_action)))
+    }
+
+    @Test
+    fun `a row that cannot move has no long press and no actions`() {
         show(state())
         compose.onNodeWithTag("automation_row_a").performTouchInput { longClick() }
-        assertTrue(labelEdits.isEmpty())
+        assertTrue(roomMenus.isEmpty())
+        compose.onNodeWithTag("automation_row_a").assert(hasCustomAction(text(Res.string.rooms_move_action)).not())
+    }
+
+    private val rooms = listOf(RoomOption("living", "Living room", RoomIcon.LIVING_ROOM), RoomOption("kitchen", "Kitchen", RoomIcon.KITCHEN))
+
+    @Test
+    fun `the room menu checks the flow's room and a tap moves it`() {
+        show(labelledState(selectedLabel = null, labelSwitch = null).copy(roomMenu = RoomMenu("b", "Afternoon cooling", rooms, "living", canEditLabels = true)))
+        compose.onNodeWithTag("room_menu").assertExists()
+        compose.onNodeWithTag("room_option_living").assertIsSelected()
+        compose.onNodeWithTag("room_option_kitchen").assertIsNotSelected().performClick()
+        compose.onNodeWithText(text(Res.string.rooms_none)).assertExists()
+        compose.onNodeWithTag("room_option_none").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("room_menu_labels").performClick()
+        assertEquals(listOf("kitchen", null), roomPicks)
+        assertEquals(1, roomMenuLabels)
+    }
+
+    @Test
+    fun `a flow in no room has no room checked and a hub without labels no labels entry`() {
+        show(state().copy(roomMenu = RoomMenu("a", "Evening lights", rooms, null, canEditLabels = false)))
+        compose.onNodeWithTag("room_option_none").assertIsSelected()
+        compose.onNodeWithTag("room_menu_labels").assertDoesNotExist()
+    }
+
+    @Test
+    fun `while moving the rooms are disabled and a refusal shows its reason`() {
+        show(state().copy(roomMenu = RoomMenu("a", "Evening lights", rooms, null, canEditLabels = false, saving = true, error = Res.string.rooms_hub_outdated)))
+        compose.onNodeWithTag("room_option_kitchen").assertIsNotEnabled()
+        compose.onNodeWithTag("room_option_none").assertIsNotEnabled()
+        compose.onNodeWithText(text(Res.string.rooms_hub_outdated)).assertExists()
     }
 
     @Test
