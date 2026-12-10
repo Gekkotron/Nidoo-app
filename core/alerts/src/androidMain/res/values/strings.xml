@@ -44,4 +44,22 @@
     <string name="alert_frigate_ups_detected">UPS detected</string>
     <string name="alert_frigate_usps" translatable="false">USPS</string>
     <string name="alert_frigate_usps_detected">USPS detected</string>
+
+    <!-- The hub's system-health alerts (hub docs: push-notifications.md). %1$s = a downtime such as "1 h 20 min". -->
+    <string name="alert_hub_restarted">The hub restarted after an unexpected stop (down %1$s).</string>
+    <string name="alert_hub_restarted_unknown">The hub restarted after an unexpected stop.</string>
+    <!-- %1$s = the service (alert_service_*), %2$s = how long. -->
+    <string name="alert_service_unreachable">%1$s: no answer for %2$s</string>
+    <string name="alert_service_unreachable_now">%1$s: no answer</string>
+    <string name="alert_service_back">%1$s: answering again after %2$s</string>
+    <string name="alert_service_back_now">%1$s: answering again</string>
+    <!-- %1$s = the outage sentence, %2$s = the hub's own reason, in English. -->
+    <string name="alert_service_reason">%1$s (%2$s)</string>
+    <string name="alert_service_broker">MQTT broker</string>
+    <string name="alert_service_zigbee2mqtt">Zigbee2MQTT</string>
+    <string name="alert_service_database">Database</string>
+    <string name="alert_service_weather">Open-Meteo</string>
+    <string name="alert_service_solar">Solcast</string>
+    <!-- A service this app does not know; %1$s = its id. -->
+    <string name="alert_service_other">Service %1$s</string>
 </resources>

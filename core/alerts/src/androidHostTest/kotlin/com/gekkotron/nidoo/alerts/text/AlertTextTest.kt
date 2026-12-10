@@ -71,4 +71,82 @@ class AlertTextTest {
             assert(text.contains("détecté")) { "${label.raw} → $text" }
         }
     }
+
+    private fun system(key: String, vararg args: Pair<String, String>) = alert(AlertLoc(key, mapOf(*args)))
+
+    private fun unreachable(service: String) =
+        system("service.unreachable", "service" to service, "reason" to "connection refused", "minutes" to "5")
+
+    private fun back(service: String) = system("service.reachable_again", "service" to service, "minutes" to "80")
+
+    @Test
+    fun `english hub restart`() {
+        assertEquals("The hub restarted after an unexpected stop (down 3 min).", AlertText.body(system("hub.restarted_unexpectedly", "minutes" to "3"), res))
+        assertEquals("The hub restarted after an unexpected stop (down 2 h 5 min).", AlertText.body(system("hub.restarted_unexpectedly", "minutes" to "125"), res))
+        assertEquals("The hub restarted after an unexpected stop.", AlertText.body(system("hub.restarted_unexpectedly"), res))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `french hub restart`() {
+        assertEquals("Le hub a redémarré après un arrêt inattendu (hors service pendant 3 min).", AlertText.body(system("hub.restarted_unexpectedly", "minutes" to "3"), res))
+        assertEquals("Le hub a redémarré après un arrêt inattendu.", AlertText.body(system("hub.restarted_unexpectedly"), res))
+    }
+
+    @Test
+    fun `english service outages for every hub service`() {
+        assertEquals("MQTT broker: no answer for 5 min (connection refused)", AlertText.body(unreachable("broker"), res))
+        assertEquals("Zigbee2MQTT: no answer for 5 min (connection refused)", AlertText.body(unreachable("zigbee2mqtt"), res))
+        assertEquals("Database: no answer for 5 min (connection refused)", AlertText.body(unreachable("database"), res))
+        assertEquals("MQTT broker: answering again after 1 h 20 min", AlertText.body(back("broker"), res))
+        assertEquals("Zigbee2MQTT: answering again after 1 h 20 min", AlertText.body(back("zigbee2mqtt"), res))
+        assertEquals("Database: answering again after 1 h 20 min", AlertText.body(back("database"), res))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `french service outages for every hub service`() {
+        assertEquals("Broker MQTT : aucune réponse depuis 5 min (connection refused)", AlertText.body(unreachable("broker"), res))
+        assertEquals("Zigbee2MQTT : aucune réponse depuis 5 min (connection refused)", AlertText.body(unreachable("zigbee2mqtt"), res))
+        assertEquals("Base de données : aucune réponse depuis 5 min (connection refused)", AlertText.body(unreachable("database"), res))
+        assertEquals("Broker MQTT : répond de nouveau après 1 h 20 min", AlertText.body(back("broker"), res))
+        assertEquals("Zigbee2MQTT : répond de nouveau après 1 h 20 min", AlertText.body(back("zigbee2mqtt"), res))
+        assertEquals("Base de données : répond de nouveau après 1 h 20 min", AlertText.body(back("database"), res))
+    }
+
+    @Test
+    fun `the outside services read by their provider`() {
+        assertEquals("Open-Meteo: no answer for 5 min (connection refused)", AlertText.body(unreachable("weather"), res))
+        assertEquals("Solcast: answering again after 1 h 20 min", AlertText.body(back("solar"), res))
+    }
+
+    @Test
+    fun `without minutes or reason the sentence stays whole`() {
+        assertEquals("Database: no answer", AlertText.body(system("service.unreachable", "service" to "database"), res))
+        assertEquals("Database: answering again", AlertText.body(system("service.reachable_again", "service" to "database"), res))
+    }
+
+    @Test
+    fun `an unknown service reads as a generic service`() {
+        assertEquals("Service mosquitto: no answer for 5 min (connection refused)", AlertText.body(unreachable("mosquitto"), res))
+        assertEquals("Service mosquitto: answering again after 1 h 20 min", AlertText.body(back("mosquitto"), res))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `an unknown service reads as a generic service in french`() {
+        assertEquals("Service mosquitto : aucune réponse depuis 5 min (connection refused)", AlertText.body(unreachable("mosquitto"), res))
+        assertEquals("Service mosquitto : répond de nouveau après 1 h 20 min", AlertText.body(back("mosquitto"), res))
+    }
+
+    @Test
+    fun `a service alert without its service falls back to the body`() {
+        assertEquals("Server body", AlertText.body(system("service.unreachable", "minutes" to "5"), res))
+        assertEquals("Server body", AlertText.body(system("hub.restarted_task_failed", "task" to "flow engine"), res))
+    }
+
+    @Test
+    fun servicesCoverEveryHubService() {
+        assertEquals(HubService.entries.toSet(), AlertText.SERVICE_NAMES.keys)
+    }
 }
