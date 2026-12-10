@@ -26,5 +26,12 @@ fun AutomationsRoute(
         onEditorDismissed = viewModel::onEditorDismissed,
         onEditorSave = viewModel::onEditorSave,
         windowInsets = windowInsets,
+        onLabelSelected = viewModel::onLabelSelected,
+        onLabelPicked = viewModel::onLabelPicked,
+        onLabelTurnedAll = viewModel::onLabelTurnedAll,
+        onEditLabels = viewModel::onEditLabels,
+        onLabelEditorToggled = viewModel::onLabelEditorToggled,
+        onLabelEditorDismissed = viewModel::onLabelEditorDismissed,
+        onLabelEditorSave = viewModel::onLabelEditorSave,
     )
 }

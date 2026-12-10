@@ -2,11 +2,17 @@ package com.gekkotron.nidoo.feature.automations.presentation
 
 import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.automations_toggle_failed
+import com.gekkotron.nidoo.feature.automations.resources.labels_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
+import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowsClient
 import com.gekkotron.nidoo.flows.FlowsHttpError
 import com.gekkotron.nidoo.flows.FlowsRepository
+import com.gekkotron.nidoo.flows.LabelAction
+import com.gekkotron.nidoo.flows.LabelSwitchResult
+import com.gekkotron.nidoo.flows.SkippedFlow
 import com.gekkotron.nidoo.flows.WakeUpTime
 import com.gekkotron.nidoo.model.Area
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
@@ -47,6 +53,22 @@ private class FakeFlowsClient : FlowsClient {
     override suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>): Result<Unit> {
         wakeUps += listOf(id, hour, minute, days)
         return wakeUpGate?.await() ?: wakeUpResult
+    }
+
+    val labelWrites = mutableListOf<Pair<String, List<String>>>()
+    var labelsResult: Result<Unit> = Result.success(Unit)
+    val switches = mutableListOf<Pair<String, LabelAction>>()
+    var switchGate: CompletableDeferred<Result<LabelSwitchResult>>? = null
+    var switchResult: Result<LabelSwitchResult>? = null
+
+    override suspend fun setLabels(id: String, labels: List<String>): Result<Unit> {
+        labelWrites += id to labels
+        return labelsResult
+    }
+
+    override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> {
+        switches += label to action
+        return switchGate?.await() ?: switchResult ?: Result.success(LabelSwitchResult(label, action.wire))
     }
 }
 
@@ -214,7 +236,7 @@ class AutomationsViewModelTest {
         client.result = Result.failure(RuntimeException("boom"))
         vm.onToggle("a", false)
         assertTrue(vm.state.value.rows.single().enabled)
-        assertEquals(Res.string.automations_toggle_failed, vm.state.value.toast)
+        assertEquals(RoutinesMessage.Text(Res.string.automations_toggle_failed), vm.state.value.toast)
         vm.onToastShown()
         assertNull(vm.state.value.toast)
     }
@@ -396,5 +418,182 @@ class AutomationsViewModelTest {
         vm.onAlarmTapped("w")
         vm.onEditorDismissed()
         assertNull(vm.state.value.editor)
+    }
+
+    private val catalog =
+        """{"labels":[{"id":"holidays","name":"Holidays","color":"green"},{"id":"winter","name":"Winter","color":"blue","choice":"season"},""" +
+            """{"id":"summer","name":"Summer","color":"amber","choice":"season"},{"id":"solo","name":"Solo","choice":"lonely"}],""" +
+            """"choices":[{"id":"season","name":"Season","current":"winter"},{"id":"lonely","name":"Lonely"}]}"""
+
+    private fun FlowsRepository.labelled(id: String, name: String, area: String?, enabled: Boolean, vararg labels: String) {
+        val a = area?.let { ""","area":"$it"""" } ?: ""
+        val l = labels.joinToString(",") { "\"$it\"" }
+        onRetained(id, """{"id":"$id","name":"$name","enabled":$enabled,"labels":[$l]$a}""")
+    }
+
+    private fun TestScope.labelled(): Pair<AutomationsViewModel, FlowsRepository> {
+        val (vm, repo) = vm()
+        repo.onLabels(catalog)
+        repo.labelled("heat", "Heat", "living", true, "winter", "ghost", "holidays")
+        repo.labelled("cool", "Cool", "kitchen", false, "summer")
+        repo.labelled("plain", "Plain", "living", true)
+        return vm to repo
+    }
+
+    @Test
+    fun `rows carry their catalog labels in catalog order and the filter lists the catalog`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        val s = vm.state.value
+        assertEquals(listOf("winter", "summer", "solo", "holidays"), s.labelChips.map { it.id })
+        val heat = s.rows.single { it.id == "heat" }
+        // An id the catalog lacks ("ghost") is not shown.
+        assertEquals(listOf(LabelUi("winter", "Winter", "blue"), LabelUi("holidays", "Holidays", "green")), heat.labels)
+        assertTrue(heat.canEditLabels)
+        assertNull(s.labelSwitch)
+    }
+
+    @Test
+    fun `a hub without labels shows no label row, pills, switch or editor`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.flow("a", "A", "living")
+        val s = vm.state.value
+        assertTrue(s.labelChips.isEmpty())
+        assertTrue(s.rows.single().labels.isEmpty())
+        assertFalse(s.rows.single().canEditLabels)
+        vm.onEditLabels("a")
+        assertNull(vm.state.value.labelEditor)
+    }
+
+    @Test
+    fun `the label filter narrows the rows and keeps every room chip`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onLabelSelected("summer")
+        val s = vm.state.value
+        assertEquals("summer", s.selectedLabel)
+        assertEquals(listOf("cool"), s.rows.map { it.id })
+        assertEquals(listOf(ALL_KEY, "living", "kitchen"), s.chips.map { it.key })
+        vm.onChipSelected("living")
+        assertTrue(vm.state.value.rows.isEmpty())
+        vm.onLabelSelected(ALL_KEY)
+        assertNull(vm.state.value.selectedLabel)
+        assertEquals(listOf("heat", "plain"), vm.state.value.rows.map { it.id })
+    }
+
+    @Test
+    fun `a label the catalog loses clears the filter`() = runTest(dispatcher) {
+        val (vm, repo) = labelled()
+        vm.onLabelSelected("summer")
+        repo.onLabels(null)
+        assertNull(vm.state.value.selectedLabel)
+        assertEquals(3, vm.state.value.rows.size)
+    }
+
+    @Test
+    fun `a choice label shows its choice's picker, a standalone one the all on and off switch`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onLabelSelected("summer")
+        assertEquals(
+            LabelSwitchUi.Choice(
+                "Season",
+                listOf(LabelUi("winter", "Winter", "blue"), LabelUi("summer", "Summer", "amber")),
+                current = "winter",
+                canPick = true,
+                enabled = true,
+            ),
+            vm.state.value.labelSwitch,
+        )
+        vm.onLabelSelected("holidays")
+        assertEquals(LabelSwitchUi.Standalone(LabelUi("holidays", "Holidays", "green"), enabled = true), vm.state.value.labelSwitch)
+        vm.onLabelSelected("solo")
+        assertFalse((vm.state.value.labelSwitch as LabelSwitchUi.Choice).canPick)
+    }
+
+    @Test
+    fun `picking a label calls the hub, disables the switch meanwhile and reports the counts`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onLabelSelected("summer")
+        client.switchGate = CompletableDeferred()
+        vm.onLabelPicked("summer")
+        assertEquals(listOf("summer" to LabelAction.Pick), client.switches)
+        assertFalse(vm.state.value.labelSwitch!!.enabled)
+        vm.onLabelPicked("summer")
+        assertEquals(1, client.switches.size, "a second press while one runs is ignored")
+        val skipped = listOf(SkippedFlow("old", "Old heater", "invalid"))
+        client.switchGate!!.complete(Result.success(LabelSwitchResult("summer", "pick", listOf("cool"), listOf("heat"), skipped)))
+        assertTrue(vm.state.value.labelSwitch!!.enabled)
+        assertEquals(RoutinesMessage.LabelSwitched("Summer", LabelAction.Pick, 1, 1, skipped), vm.state.value.toast)
+    }
+
+    @Test
+    fun `turning a label on or off switches it and a refused pick is not sent`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onLabelTurnedAll("holidays", true)
+        vm.onLabelTurnedAll("holidays", false)
+        vm.onLabelPicked("holidays")
+        vm.onLabelPicked("solo")
+        vm.onLabelPicked("nope")
+        assertEquals(listOf("holidays" to LabelAction.On, "holidays" to LabelAction.Off), client.switches)
+    }
+
+    @Test
+    fun `a failed switch says so, and a hub without the route asks for an update`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        client.switchResult = Result.failure(RuntimeException("boom"))
+        vm.onLabelTurnedAll("holidays", true)
+        assertEquals(RoutinesMessage.Text(Res.string.labels_switch_failed), vm.state.value.toast)
+        client.switchResult = Result.failure(FlowsHttpError(404))
+        vm.onLabelTurnedAll("holidays", true)
+        assertEquals(RoutinesMessage.Text(Res.string.labels_hub_outdated), vm.state.value.toast)
+    }
+
+    @Test
+    fun `offline nothing switches and no editor opens`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        link.value = LinkState.Offline("down")
+        vm.onLabelSelected("holidays")
+        assertFalse(vm.state.value.labelSwitch!!.enabled)
+        assertFalse(vm.state.value.rows.single().canEditLabels)
+        vm.onLabelTurnedAll("holidays", true)
+        vm.onEditLabels("heat")
+        assertTrue(client.switches.isEmpty())
+        assertNull(vm.state.value.labelEditor)
+    }
+
+    @Test
+    fun `the labels editor saves the picked labels and keeps the ones the catalog lost`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onEditLabels("heat")
+        val editor = vm.state.value.labelEditor!!
+        assertEquals("Heat", editor.flowName)
+        assertEquals(setOf("winter", "holidays"), editor.selected)
+        assertEquals(listOf("winter", "summer", "solo", "holidays"), editor.options.map { it.id })
+        vm.onLabelEditorToggled("holidays")
+        vm.onLabelEditorToggled("summer")
+        vm.onLabelEditorSave()
+        assertEquals(listOf("heat" to listOf("ghost", "summer", "winter")), client.labelWrites)
+        assertNull(vm.state.value.labelEditor)
+    }
+
+    @Test
+    fun `a failed labels save keeps the editor open with the reason`() = runTest(dispatcher) {
+        val (vm, _) = labelled()
+        vm.onEditLabels("cool")
+        client.labelsResult = Result.failure(FlowsHttpError(404))
+        vm.onLabelEditorSave()
+        assertEquals(Res.string.labels_hub_outdated, vm.state.value.labelEditor!!.error)
+        assertFalse(vm.state.value.labelEditor!!.saving)
+        client.labelsResult = Result.failure(RuntimeException("x"))
+        vm.onLabelEditorSave()
+        assertEquals(Res.string.labels_save_failed, vm.state.value.labelEditor!!.error)
+        vm.onLabelEditorDismissed()
+        assertNull(vm.state.value.labelEditor)
+    }
+
+    @Test
+    fun `the labels editor closes when its flow is deleted`() = runTest(dispatcher) {
+        val (vm, repo) = labelled()
+        vm.onEditLabels("cool")
+        repo.onRetained("cool", null)
+        assertNull(vm.state.value.labelEditor)
     }
 }

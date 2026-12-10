@@ -8,7 +8,16 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,7 +35,11 @@ import com.gekkotron.nidoo.feature.automations.presentation.AreaLabel
 import com.gekkotron.nidoo.feature.automations.presentation.AutomationChip
 import com.gekkotron.nidoo.feature.automations.presentation.AutomationRow
 import com.gekkotron.nidoo.feature.automations.presentation.AutomationsUiState
+import com.gekkotron.nidoo.feature.automations.presentation.LabelEditor
+import com.gekkotron.nidoo.feature.automations.presentation.LabelSwitchUi
+import com.gekkotron.nidoo.feature.automations.presentation.LabelUi
 import com.gekkotron.nidoo.feature.automations.presentation.RoutineSection
+import com.gekkotron.nidoo.feature.automations.presentation.RoutinesMessage
 import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.automations_chip_all
 import com.gekkotron.nidoo.feature.automations.resources.automations_chip_unassigned
@@ -36,11 +49,17 @@ import com.gekkotron.nidoo.feature.automations.resources.automations_loading
 import com.gekkotron.nidoo.feature.automations.resources.automations_offline_banner
 import com.gekkotron.nidoo.feature.automations.resources.automations_title
 import com.gekkotron.nidoo.feature.automations.resources.automations_toggle_failed
+import com.gekkotron.nidoo.feature.automations.resources.labels_edit_action
+import com.gekkotron.nidoo.feature.automations.resources.labels_filter_all
+import com.gekkotron.nidoo.feature.automations.resources.labels_needs_two
+import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_body
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_title
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_pick_a_day
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_unreadable
+import com.gekkotron.nidoo.flows.LabelAction
+import com.gekkotron.nidoo.flows.SkippedFlow
 import com.gekkotron.nidoo.flows.WakeUpTime
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -82,11 +101,39 @@ class AutomationsScreenTest {
         isLoading: Boolean = false,
         isOffline: Boolean = false,
         rows: List<AutomationRow> = this.rows,
-        toast: StringResource? = null,
+        toast: RoutinesMessage? = null,
         section: RoutineSection = RoutineSection.Flows,
         alarms: List<AlarmRow> = emptyList(),
         editor: AlarmEditor? = null,
     ) = AutomationsUiState(isLoading, isOffline, chips, ALL_KEY, rows, toast, section, alarms, editor)
+
+    private val labelSelections = mutableListOf<String?>()
+    private val picks = mutableListOf<String>()
+    private val turnedAll = mutableListOf<Pair<String, Boolean>>()
+    private val labelEdits = mutableListOf<String>()
+    private val labelToggles = mutableListOf<String>()
+    private var labelSaves = 0
+
+    private val winter = LabelUi("winter", "Winter", "blue")
+    private val summer = LabelUi("summer", "Summer", "amber")
+    private val holidays = LabelUi("holidays", "Holidays", "green")
+
+    private val labelledRows = listOf(
+        AutomationRow("a", "Morning heating", AreaLabel.Named("Living room"), true, true, listOf(winter), canEditLabels = true),
+        AutomationRow("b", "Afternoon cooling", AreaLabel.Named("Living room"), false, true, listOf(summer, holidays), canEditLabels = true),
+    )
+
+    private fun labelledState(
+        selectedLabel: String? = "summer",
+        labelSwitch: LabelSwitchUi? = LabelSwitchUi.Choice("Season", listOf(winter, summer), "winter", canPick = true, enabled = true),
+        labelEditor: LabelEditor? = null,
+        toast: RoutinesMessage? = null,
+    ) = state(rows = labelledRows, toast = toast).copy(
+        labelChips = listOf(winter, summer, holidays),
+        selectedLabel = selectedLabel,
+        labelSwitch = labelSwitch,
+        labelEditor = labelEditor,
+    )
 
     private fun show(state: AutomationsUiState, dark: Boolean = true) = compose.setContent {
         NidooTheme(if (dark) ThemeChoice.NIGHT_GLASS else ThemeChoice.IVOIRE) {
@@ -102,6 +149,13 @@ class AutomationsScreenTest {
                     onEditorDayToggled = { dayToggles += it },
                     onEditorDismissed = {},
                     onEditorSave = { saves++ },
+                    onLabelSelected = { labelSelections += it },
+                    onLabelPicked = { picks += it },
+                    onLabelTurnedAll = { id, on -> turnedAll += id to on },
+                    onEditLabels = { labelEdits += it },
+                    onLabelEditorToggled = { labelToggles += it },
+                    onLabelEditorDismissed = {},
+                    onLabelEditorSave = { labelSaves++ },
                 )
             }
         }
@@ -252,26 +306,155 @@ class AutomationsScreenTest {
 
     @Test
     fun `toast is shown once then acknowledged`() {
-        show(state(toast = Res.string.automations_toggle_failed))
+        show(state(toast = RoutinesMessage.Text(Res.string.automations_toggle_failed)))
         compose.waitForIdle()
         compose.onNodeWithText(text(Res.string.automations_toggle_failed)).assertExists()
         assertEquals(1, toastShown)
     }
 
-    @Test
-    @Config(qualifiers = "en-w411dp-h914dp-xxhdpi")
-    fun `screenshot loaded light`() {
-        show(state(), dark = false)
+    /** Renders [state] and writes it to `build/screenshots/<name>.png`; fails on a blank render. */
+    private fun screenshot(name: String, state: AutomationsUiState, dark: Boolean) {
+        show(state, dark = dark)
         compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(300)
         val view = compose.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
-        File("build/screenshots/automations-loaded-light.png").also { it.parentFile!!.mkdirs() }
+        File("build/screenshots/$name.png").also { it.parentFile!!.mkdirs() }
             .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val seen = HashSet<Int>()
         for (x in 0 until bitmap.width step 7) for (y in 0 until bitmap.height step 7) seen += bitmap.getPixel(x, y)
         assertTrue(seen.size > 1, "blank render")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h914dp-xxhdpi")
+    fun `screenshot loaded light`() = screenshot("automations-loaded-light", state(), dark = false)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h914dp-xxhdpi")
+    fun `screenshot labels light`() = screenshot("automations-labels-light", labelledState(), dark = false)
+
+    @Test
+    @Config(qualifiers = "fr-w411dp-h914dp-xxhdpi")
+    fun `screenshot labels dark`() = screenshot("automations-labels-dark-fr", labelledState(), dark = true)
+
+    @Test
+    fun `rows show their labels and the filter lists every label`() {
+        show(labelledState(selectedLabel = null, labelSwitch = null))
+        compose.onNodeWithTag("label_pill_winter", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("label_pill_holidays", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("label_filter").assertExists()
+        compose.onNodeWithText(text(Res.string.labels_filter_all)).assertIsSelected()
+        compose.onNode(hasText("Holidays") and hasAnyAncestor(hasTestTag("label_filter"))).performClick()
+        compose.onNodeWithTag("label_switch").assertDoesNotExist()
+        assertEquals(listOf<String?>("holidays"), labelSelections)
+    }
+
+    @Test
+    fun `a hub without labels shows no label filter`() {
+        show(state())
+        compose.onNodeWithTag("label_filter").assertDoesNotExist()
+        compose.onNodeWithTag("label_switch").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the choice switch picks a label and the all labels chip clears the filter`() {
+        show(labelledState())
+        compose.onNodeWithTag("label_pick_winter").assertIsSelected()
+        compose.onNodeWithTag("label_pick_summer").assertIsNotSelected().performClick()
+        assertEquals(listOf("summer"), picks)
+        compose.onNodeWithText(text(Res.string.labels_filter_all)).performClick()
+        assertEquals(listOf<String?>(null), labelSelections)
+    }
+
+    @Test
+    fun `a disabled switch cannot be pressed and a lonely choice needs two labels`() {
+        show(labelledState(labelSwitch = LabelSwitchUi.Choice("Season", listOf(winter, summer), null, canPick = true, enabled = false)))
+        compose.onNodeWithTag("label_pick_summer").assertIsNotEnabled()
+        compose.onNodeWithTag("label_pick_summer").performClick()
+        assertTrue(picks.isEmpty())
+    }
+
+    @Test
+    fun `a choice of one label says it needs two`() {
+        show(labelledState(labelSwitch = LabelSwitchUi.Choice("Season", listOf(winter), null, canPick = false, enabled = true)))
+        compose.onNodeWithText(text(Res.string.labels_needs_two)).assertExists()
+        compose.onNodeWithTag("label_pick_winter").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a standalone label turns all its flows on or off`() {
+        show(labelledState(selectedLabel = "holidays", labelSwitch = LabelSwitchUi.Standalone(holidays, enabled = true)))
+        compose.onNodeWithTag("label_all_on").performClick()
+        compose.onNodeWithTag("label_all_off").performClick()
+        assertEquals(listOf("holidays" to true, "holidays" to false), turnedAll)
+    }
+
+    @Test
+    fun `a long press on a row opens its labels and a tap still toggles it`() {
+        show(labelledState(selectedLabel = null, labelSwitch = null))
+        compose.onNodeWithTag("automation_row_b").performTouchInput { longClick() }
+        assertEquals(listOf("b"), labelEdits)
+        compose.onNodeWithTag("automation_row_b").performClick()
+        assertEquals(listOf("b" to true), toggled)
+        compose.onNodeWithTag("automation_row_a").assert(
+            SemanticsMatcher("has the edit labels action") { node ->
+                node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == text(Res.string.labels_edit_action) }
+            },
+        )
+    }
+
+    @Test
+    fun `a row without labels to pick from has no long press`() {
+        show(state())
+        compose.onNodeWithTag("automation_row_a").performTouchInput { longClick() }
+        assertTrue(labelEdits.isEmpty())
+    }
+
+    @Test
+    fun `the labels sheet toggles a label and saves`() {
+        show(labelledState(labelEditor = LabelEditor("b", "Afternoon cooling", listOf(winter, summer, holidays), setOf("summer"))))
+        compose.onNodeWithTag("label_editor").assertExists()
+        compose.onNodeWithTag("label_option_summer").assertIsSelected()
+        compose.onNodeWithTag("label_option_winter").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("label_save").performClick()
+        assertEquals(listOf("winter"), labelToggles)
+        assertEquals(1, labelSaves)
+    }
+
+    @Test
+    fun `the labels sheet shows its error`() {
+        show(labelledState(labelEditor = LabelEditor("b", "Afternoon cooling", listOf(winter), emptySet(), error = Res.string.labels_save_failed)))
+        compose.onNodeWithText(text(Res.string.labels_save_failed)).assertExists()
+    }
+
+    @Test
+    fun `a switch result reads like the web UI`() {
+        val skipped = listOf(SkippedFlow("old", "Old heater", "invalid"))
+        show(labelledState(toast = RoutinesMessage.LabelSwitched("Summer", LabelAction.Pick, 1, 2, skipped)))
+        compose.onNodeWithText("Summer picked: 1 on, 2 off. 1 not changed: Old heater (invalid).").assertExists()
+    }
+
+    @Test
+    fun `turning a label on with nothing to change says so`() {
+        show(labelledState(toast = RoutinesMessage.LabelSwitched("Holidays", LabelAction.On, 0, 0, emptyList())))
+        compose.onNodeWithText("Holidays: nothing to change.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w411dp-h914dp-xxhdpi")
+    fun `a switch result in French takes the plural for every count but one`() {
+        val skipped = listOf(SkippedFlow("a", "A", "invalid"), SkippedFlow("b", "B", "publish: broker offline"))
+        show(labelledState(toast = RoutinesMessage.LabelSwitched("Été", LabelAction.Pick, 1, 0, skipped)))
+        compose.onNodeWithText("Été choisi\u00a0: 1 activée, 0 désactivées. 2 non modifiées\u00a0: A (invalide), B (publish: broker offline).").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w411dp-h914dp-xxhdpi")
+    fun `turning a label off in French`() {
+        show(labelledState(toast = RoutinesMessage.LabelSwitched("Vacances", LabelAction.Off, 0, 1, emptyList())))
+        compose.onNodeWithText("Vacances\u00a0: 1 désactivée.").assertExists()
     }
 
     /** The loading placeholders drawn now and again 450 ms later (half a pulse), with the clock frozen. */

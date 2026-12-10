@@ -103,4 +103,50 @@ class HttpFlowsClientTest {
         answer = HttpPostResult.Unavailable("x")
         assertTrue(client().run("a").isFailure)
     }
+
+    @Test
+    fun `setLabels posts the label ids to the flow's labels route`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(200, emptyMap(), """{"id":"heat"}""")
+        assertTrue(client().setLabels("heat", listOf("winter", "holidays")).isSuccess)
+        assertEquals(
+            "http://192.168.1.91:8081/api/v1/flows/heat/labels" to """{"labels":["winter","holidays"]}""",
+            posts.single(),
+        )
+    }
+
+    @Test
+    fun `setLabels answered 422 or 404 is a FlowsHttpError`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(404, emptyMap())
+        assertEquals(404, (client().setLabels("heat", emptyList()).exceptionOrNull() as FlowsHttpError).status)
+        answer = HttpPostResult.Response(422, emptyMap())
+        assertEquals(422, (client().setLabels("heat", emptyList()).exceptionOrNull() as FlowsHttpError).status)
+    }
+
+    @Test
+    fun `switchLabel posts the action and reads the hub's answer`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(
+            200,
+            emptyMap(),
+            """{"label":"ete","action":"pick","enabled":["cool"],"disabled":["heat","heat2"],"skipped":[{"id":"old","name":"Old heater","reason":"invalid"}]}""",
+        )
+        val result = client().switchLabel("été x", LabelAction.Pick).getOrThrow()
+        assertEquals("http://192.168.1.91:8081/api/v1/flow-labels/%C3%A9t%C3%A9%20x/switch" to """{"action":"pick"}""", posts.single())
+        assertEquals(
+            LabelSwitchResult("ete", "pick", listOf("cool"), listOf("heat", "heat2"), listOf(SkippedFlow("old", "Old heater", "invalid"))),
+            result,
+        )
+    }
+
+    @Test
+    fun `switchLabel with an unreadable answer still succeeds, with nothing listed`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(200, emptyMap(), "")
+        assertEquals(LabelSwitchResult("ete", "off"), client().switchLabel("ete", LabelAction.Off).getOrThrow())
+    }
+
+    @Test
+    fun `switchLabel answered 422 is a FlowsHttpError`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(422, emptyMap())
+        assertEquals(422, (client().switchLabel("ete", LabelAction.On).exceptionOrNull() as FlowsHttpError).status)
+        assertEquals("""{"action":"on"}""", posts.single().second)
+    }
 }

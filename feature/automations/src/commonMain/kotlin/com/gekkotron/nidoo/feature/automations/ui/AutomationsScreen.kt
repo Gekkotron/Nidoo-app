@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SegmentedButton
@@ -42,10 +43,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,11 +73,11 @@ import com.gekkotron.nidoo.feature.automations.resources.automations_empty_title
 import com.gekkotron.nidoo.feature.automations.resources.automations_loading
 import com.gekkotron.nidoo.feature.automations.resources.automations_offline_banner
 import com.gekkotron.nidoo.feature.automations.resources.automations_title
+import com.gekkotron.nidoo.feature.automations.resources.labels_edit_action
 import com.gekkotron.nidoo.feature.automations.resources.routines_section_flows
 import com.gekkotron.nidoo.feature.automations.resources.routines_section_wake_up
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.rememberResourceEnvironment
 import org.jetbrains.compose.resources.stringResource
 
@@ -92,6 +97,13 @@ fun AutomationsScreen(
     onEditorSave: () -> Unit,
     modifier: Modifier = Modifier,
     windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    onLabelSelected: (String?) -> Unit = {},
+    onLabelPicked: (String) -> Unit = {},
+    onLabelTurnedAll: (String, Boolean) -> Unit = { _, _ -> },
+    onEditLabels: (String) -> Unit = {},
+    onLabelEditorToggled: (String) -> Unit = {},
+    onLabelEditorDismissed: () -> Unit = {},
+    onLabelEditorSave: () -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val snackbar = remember { SnackbarHostState() }
@@ -99,8 +111,8 @@ fun AutomationsScreen(
     val environment = rememberResourceEnvironment()
     // One-shot: acknowledged right away, and shown from the screen's scope so the toast clearing does not cancel it.
     LaunchedEffect(state.toast) {
-        state.toast?.let { res ->
-            scope.launch { snackbar.showSnackbar(getString(environment, res)) }
+        state.toast?.let { message ->
+            scope.launch { snackbar.showSnackbar(routinesMessageText(environment, message)) }
             onToastShown()
         }
     }
@@ -132,6 +144,10 @@ fun AutomationsScreen(
             Spacer(Modifier.height(8.dp))
             if (state.section == RoutineSection.Flows) {
                 AutomationChips(state, onChipSelected, Modifier.padding(horizontal = 16.dp))
+                LabelFilterChips(state, onLabelSelected, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
+                state.labelSwitch?.let { switch ->
+                    LabelSwitchCard(switch, onLabelPicked, onLabelTurnedAll, Modifier.padding(start = start, end = end, top = 12.dp))
+                }
             }
             val loadingLabel = stringResource(Res.string.automations_loading)
             val listPadding = PaddingValues(start = start, end = end, top = 12.dp, bottom = padding.calculateBottomPadding() + 24.dp)
@@ -153,10 +169,13 @@ fun AutomationsScreen(
                 else -> LazyColumn(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(NidooDimens.gridGap),
-                ) { items(state.rows, key = { it.id }) { row -> AutomationTile(row, onToggle) } }
+                ) { items(state.rows, key = { it.id }) { row -> AutomationTile(row, onToggle, onEditLabels) } }
             }
             state.editor?.let { editor ->
                 AlarmEditorSheet(editor, onEditorTime, onEditorDayToggled, onEditorDismissed, onEditorSave)
+            }
+            state.labelEditor?.let { editor ->
+                LabelEditorSheet(editor, onLabelEditorToggled, onLabelEditorDismissed, onLabelEditorSave)
             }
         }
     }
@@ -197,21 +216,32 @@ private fun AutomationChips(state: AutomationsUiState, onSelect: (String) -> Uni
     RoomChips(items, state.selectedChipKey, onSelect, modifier)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AutomationTile(row: AutomationRow, onToggle: (String, Boolean) -> Unit) {
+private fun AutomationTile(row: AutomationRow, onToggle: (String, Boolean) -> Unit, onEditLabels: (String) -> Unit) {
     val area = when (val label = row.area) {
         is AreaLabel.Named -> label.name
         AreaLabel.Unassigned -> stringResource(Res.string.automations_chip_unassigned)
         null -> null
     }
+    val editLabels = stringResource(Res.string.labels_edit_action)
     // The whole tile is the switch, so TalkBack reads "<name>, <area>, switch, on/off" and the tile is the touch target.
+    // A long press (or the "Edit labels" accessibility action) opens the flow's labels.
     NidooCard(
-        Modifier.fillMaxWidth().toggleable(
-            value = row.enabled,
-            enabled = row.toggleEnabled,
-            role = Role.Switch,
-            onValueChange = { onToggle(row.id, it) },
-        ),
+        Modifier.fillMaxWidth()
+            .combinedClickable(
+                enabled = row.toggleEnabled,
+                role = Role.Switch,
+                onLongClick = if (row.canEditLabels) ({ onEditLabels(row.id) }) else null,
+                onClick = { onToggle(row.id, !row.enabled) },
+            )
+            .semantics {
+                toggleableState = ToggleableState(row.enabled)
+                if (row.canEditLabels) {
+                    customActions = listOf(CustomAccessibilityAction(editLabels) { onEditLabels(row.id); true })
+                }
+            }
+            .testTag("automation_row_${row.id}"),
         minHeight = 0.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,6 +250,7 @@ private fun AutomationTile(row: AutomationRow, onToggle: (String, Boolean) -> Un
                 if (area != null) {
                     Text(area, style = NidooTheme.type.label, color = NidooTheme.colors.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (row.labels.isNotEmpty()) LabelPills(row.labels)
             }
             Switch(
                 checked = row.enabled,

@@ -18,4 +18,25 @@
     <string name="wake_up_pick_a_day">Pick at least one day</string>
     <string name="wake_up_save_failed">Could not save the alarm</string>
     <string name="wake_up_hub_outdated">Update your Nidoo hub to change alarms from the app</string>
+    <string name="labels_filter_all">All labels</string>
+    <string name="labels_needs_two">Needs two labels</string>
+    <string name="labels_turn_all_on">Turn all on</string>
+    <string name="labels_turn_all_off">Turn all off</string>
+    <string name="labels_title">Labels</string>
+    <string name="labels_edit_action">Edit labels</string>
+    <string name="labels_save">Save</string>
+    <string name="labels_save_failed">Could not save the labels</string>
+    <string name="labels_switch_failed">Could not switch the label</string>
+    <string name="labels_hub_outdated">Update your Nidoo hub to use labels from the app</string>
+    <string name="label_switch_picked">%1$s picked</string>
+    <string name="label_switch_sentence">%1$s: %2$s.</string>
+    <string name="label_switch_on_one">%1$d on</string>
+    <string name="label_switch_on_many">%1$d on</string>
+    <string name="label_switch_off_one">%1$d off</string>
+    <string name="label_switch_off_many">%1$d off</string>
+    <string name="label_switch_nothing">nothing to change</string>
+    <string name="label_switch_not_changed_one">%1$d not changed</string>
+    <string name="label_switch_not_changed_many">%1$d not changed</string>
+    <string name="label_reason_invalid">invalid</string>
+    <string name="label_skipped_flow">%1$s (%2$s)</string>
 </resources>

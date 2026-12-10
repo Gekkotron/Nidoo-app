@@ -20,6 +20,8 @@ class MqttDiscoverySourceFlowsTest {
         var linkUps = 0
         var clears = 0
         override fun onRetained(id: String, payload: String?) { retained += id to payload }
+        val catalogs = mutableListOf<String?>()
+        override fun onLabels(payload: String?) { catalogs += payload }
         override fun markLinkUp() { linkUps++ }
         override fun clear() { clears++ }
     }
@@ -112,5 +114,30 @@ class MqttDiscoverySourceFlowsTest {
         runCurrent()
         assertEquals(2, sink.linkUps)
         assertEquals(1, sink.clears)
+    }
+
+    @Test
+    fun `the label catalog topic forwards its payload - empty as none`() = runTest {
+        val sink = RecordingSink()
+        val h = start(sink)
+        h.transport.deliver("nidoo/flow_labels", """{"labels":[]}""", retain = true)
+        h.transport.deliver("nidoo/flow_labels", "", retain = true)
+        runCurrent()
+        assertEquals(listOf("""{"labels":[]}""", null), sink.catalogs)
+        assertTrue(sink.retained.isEmpty())
+        assertTrue(h.diagnostics.isEmpty())
+        assertTrue(h.source.entities.value.isEmpty())
+    }
+
+    @Test
+    fun `the label catalog is never restored from the cache nor journaled`() = runTest {
+        val sink = RecordingSink()
+        val h = start(sink)
+        h.source.restore(mapOf("nidoo/flow_labels" to """{"labels":[]}"""))
+        runCurrent()
+        assertTrue(sink.catalogs.isEmpty())
+        h.transport.deliver("nidoo/flow_labels", """{"labels":[]}""", retain = true)
+        runCurrent()
+        assertTrue(h.source.journal().isEmpty())
     }
 }

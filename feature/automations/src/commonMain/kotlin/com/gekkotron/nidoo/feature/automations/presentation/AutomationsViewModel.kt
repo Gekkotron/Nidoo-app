@@ -4,12 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.automations_toggle_failed
+import com.gekkotron.nidoo.feature.automations.resources.labels_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.labels_save_failed
+import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowDto
+import com.gekkotron.nidoo.flows.FlowLabel
+import com.gekkotron.nidoo.flows.FlowLabelCatalog
 import com.gekkotron.nidoo.flows.FlowsHttpError
 import com.gekkotron.nidoo.flows.FlowsRepository
 import com.gekkotron.nidoo.flows.FlowsSnapshot
+import com.gekkotron.nidoo.flows.LabelAction
 import com.gekkotron.nidoo.flows.isWakeUp
 import com.gekkotron.nidoo.flows.wakeUpTime
 import com.gekkotron.nidoo.model.Area
@@ -27,7 +33,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
 
 class AutomationsViewModel internal constructor(
     private val repo: FlowsRepository,
@@ -38,20 +43,42 @@ class AutomationsViewModel internal constructor(
     constructor(repo: FlowsRepository, source: EntitySource) : this(repo, source.areas, source.link, Dispatchers.Default)
 
     private val selected = MutableStateFlow(ALL_KEY)
-    private val toast = MutableStateFlow<StringResource?>(null)
+    private val selectedLabel = MutableStateFlow<String?>(null)
+    private val toast = MutableStateFlow<RoutinesMessage?>(null)
 
     private val section = MutableStateFlow(RoutineSection.Flows)
     private val editor = MutableStateFlow<AlarmEditor?>(null)
+    private val switching = MutableStateFlow(false)
+    private val labelEditor = MutableStateFlow<LabelEditor?>(null)
 
-    private val base: Flow<AutomationsUiState> =
-        combine(repo.flows, areas, link, selected, toast) { snap, areaList, linkState, sel, toastRes ->
-            build(snap, areaList, linkState !is LinkState.Connected, sel, toastRes)
+    /** The screen built from the hub's state, with the ids of every flow (an editor closes when its flow goes). */
+    private val base: Flow<Pair<AutomationsUiState, Set<String>>> =
+        combine(repo.flows, areas, link, selected, selectedLabel) { snap, areaList, linkState, sel, label ->
+            build(snap, areaList, linkState !is LinkState.Connected, sel, label) to snap.flows.mapTo(HashSet()) { it.id }
         }
 
+    private val overlays = combine(section, editor, labelEditor, switching, toast) { sec, ed, labels, busy, msg ->
+        Overlays(sec, ed, labels, busy, msg)
+    }
+
+    private class Overlays(
+        val section: RoutineSection,
+        val editor: AlarmEditor?,
+        val labelEditor: LabelEditor?,
+        val switching: Boolean,
+        val toast: RoutinesMessage?,
+    )
+
     val state: StateFlow<AutomationsUiState> =
-        combine(base, section, editor) { ui, sec, ed ->
-            // The editor closes when its alarm disappears from the hub.
-            ui.copy(section = sec, editor = ed?.takeIf { e -> ui.alarms.any { it.id == e.id } })
+        combine(base, overlays) { (ui, flowIds), o ->
+            ui.copy(
+                section = o.section,
+                toast = o.toast,
+                // The editors close when their alarm or flow disappears from the hub.
+                editor = o.editor?.takeIf { e -> ui.alarms.any { it.id == e.id } },
+                labelEditor = o.labelEditor?.takeIf { e -> e.flowId in flowIds },
+                labelSwitch = if (o.switching) ui.labelSwitch?.disabled() else ui.labelSwitch,
+            )
         }
             .flowOn(dispatcher)
             .stateIn(
@@ -61,6 +88,68 @@ class AutomationsViewModel internal constructor(
             )
 
     fun onChipSelected(key: String) = selected.update { key }
+
+    /** [id] null (or the "all labels" chip) shows every flow. */
+    fun onLabelSelected(id: String?) = selectedLabel.update { id?.takeIf { it != ALL_KEY } }
+
+    /** Picks [labelId] in its choice. */
+    fun onLabelPicked(labelId: String) = switchLabel(labelId, LabelAction.Pick)
+
+    /** Turns every flow carrying [labelId] on or off. */
+    fun onLabelTurnedAll(labelId: String, on: Boolean) = switchLabel(labelId, if (on) LabelAction.On else LabelAction.Off)
+
+    private fun switchLabel(labelId: String, action: LabelAction) {
+        val catalog = repo.flows.value.catalog
+        val label = catalog.label(labelId) ?: return
+        if (state.value.isOffline || action == LabelAction.Pick && !catalog.canPick(labelId)) return
+        if (!switching.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                repo.switchLabel(labelId, action).fold(
+                    onSuccess = { r ->
+                        toast.value = RoutinesMessage.LabelSwitched(label.name, action, r.enabled.size, r.disabled.size, r.skipped)
+                    },
+                    onFailure = { err ->
+                        toast.value = RoutinesMessage.Text(if (err.isHubTooOld()) Res.string.labels_hub_outdated else Res.string.labels_switch_failed)
+                    },
+                )
+            } finally {
+                switching.value = false
+            }
+        }
+    }
+
+    /** Opens the labels sheet of flow [id]: only online, and only when the hub has labels to pick from. */
+    fun onEditLabels(id: String) {
+        val snap = repo.flows.value
+        if (state.value.isOffline || snap.catalog.isEmpty) return
+        val flow = snap.flows.firstOrNull { it.id == id } ?: return
+        val options = snap.catalog.ordered.map { it.toUi() }
+        labelEditor.value = LabelEditor(flow.id, flow.name, options, flow.labels.filter { l -> options.any { it.id == l } }.toSet())
+    }
+
+    fun onLabelEditorToggled(labelId: String) = labelEditor.update { e ->
+        if (e == null || e.saving) e else e.copy(selected = if (labelId in e.selected) e.selected - labelId else e.selected + labelId, error = null)
+    }
+
+    fun onLabelEditorDismissed() = labelEditor.update { null }
+
+    fun onLabelEditorSave() {
+        val e = labelEditor.value ?: return
+        if (e.saving) return
+        // Labels the catalog no longer has stay on the flow, as the web UI keeps them.
+        val kept = repo.flows.value.flows.firstOrNull { it.id == e.flowId }?.labels.orEmpty().filter { l -> e.options.none { it.id == l } }
+        labelEditor.value = e.copy(saving = true, error = null)
+        viewModelScope.launch {
+            repo.setLabels(e.flowId, (kept + e.selected).distinct().sorted()).fold(
+                onSuccess = { labelEditor.update { cur -> if (cur?.flowId == e.flowId) null else cur } },
+                onFailure = { err ->
+                    val res = if (err.isHubTooOld()) Res.string.labels_hub_outdated else Res.string.labels_save_failed
+                    labelEditor.update { cur -> if (cur?.flowId == e.flowId) cur.copy(saving = false, error = res) else cur }
+                },
+            )
+        }
+    }
 
     fun onToastShown() = toast.update { null }
 
@@ -102,7 +191,7 @@ class AutomationsViewModel internal constructor(
     fun onToggle(id: String, enabled: Boolean) {
         if (state.value.isOffline || id in repo.flows.value.inFlight) return
         viewModelScope.launch {
-            repo.setEnabled(id, enabled).onFailure { toast.value = Res.string.automations_toggle_failed }
+            repo.setEnabled(id, enabled).onFailure { toast.value = RoutinesMessage.Text(Res.string.automations_toggle_failed) }
         }
     }
 
@@ -111,18 +200,22 @@ class AutomationsViewModel internal constructor(
         areaList: List<Area>,
         offline: Boolean,
         sel: String,
-        toastRes: StringResource?,
+        label: String?,
     ): AutomationsUiState {
-        val plain = snap.flows.filterNot { it.isWakeUp }
+        val catalog = snap.catalog
+        val labelKey = label?.takeIf { catalog.label(it) != null }
+        val everyPlain = snap.flows.filterNot { it.isWakeUp }
+        // The label filter narrows the rows; the room chips stay those of every flow.
+        val plain = if (labelKey == null) everyPlain else everyPlain.filter { labelKey in it.labels }
         val rooms = areaList.filter { it.id != UNASSIGNED_AREA }
         val byId = rooms.withIndex().associate { (i, a) -> a.id to (i to a) }
         // A flow is unassigned when its area is null, blank, or not one of the source's rooms.
         fun roomOf(area: String?) = area?.takeIf { it.isNotBlank() }?.let { byId[it] }
-        val hasUnassigned = plain.any { roomOf(it.area) == null }
+        val hasUnassigned = everyPlain.any { roomOf(it.area) == null }
         val chips = buildList {
             add(AutomationChip.All)
             // Only rooms with at least one flow, like Home only shows rooms in use.
-            val used = plain.mapNotNull { roomOf(it.area)?.second?.id }.toSet()
+            val used = everyPlain.mapNotNull { roomOf(it.area)?.second?.id }.toSet()
             rooms.filter { it.id in used }.forEach { add(AutomationChip.Room(it.id, it.name)) }
             if (hasUnassigned) add(AutomationChip.Unassigned)
         }
@@ -134,6 +227,8 @@ class AutomationsViewModel internal constructor(
             area = label,
             enabled = f.enabled,
             toggleEnabled = !offline && f.id !in snap.inFlight,
+            labels = catalog.ordered.filter { it.id in f.labels }.map { it.toUi() },
+            canEditLabels = !offline && !catalog.isEmpty,
         )
 
         val rows = when (selectedKey) {
@@ -164,8 +259,31 @@ class AutomationsViewModel internal constructor(
             chips = chips,
             selectedChipKey = selectedKey,
             rows = rows,
-            toast = toastRes,
+            toast = null,
             alarms = alarms,
+            labelChips = catalog.ordered.map { it.toUi() },
+            selectedLabel = labelKey,
+            labelSwitch = labelKey?.let { switchFor(catalog, it, enabled = !offline) },
         )
     }
+
+    private fun switchFor(catalog: FlowLabelCatalog, labelId: String, enabled: Boolean): LabelSwitchUi {
+        val choice = catalog.choiceOf(labelId)
+        return if (choice == null) {
+            LabelSwitchUi.Standalone(catalog.label(labelId)!!.toUi(), enabled)
+        } else {
+            val options = catalog.labelsOf(choice.id)
+            LabelSwitchUi.Choice(choice.name, options.map { it.toUi() }, choice.current, canPick = options.size >= 2, enabled = enabled)
+        }
+    }
 }
+
+private fun FlowLabel.toUi() = LabelUi(id, name, color)
+
+private fun LabelSwitchUi.disabled(): LabelSwitchUi = when (this) {
+    is LabelSwitchUi.Choice -> copy(enabled = false)
+    is LabelSwitchUi.Standalone -> copy(enabled = false)
+}
+
+/** A hub older than labels answers their routes with 404. */
+private fun Throwable.isHubTooOld() = this is FlowsHttpError && status == 404

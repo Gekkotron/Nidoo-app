@@ -1,5 +1,7 @@
 package com.gekkotron.nidoo.feature.automations.presentation
 
+import com.gekkotron.nidoo.flows.LabelAction
+import com.gekkotron.nidoo.flows.SkippedFlow
 import com.gekkotron.nidoo.flows.WakeUpTime
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import org.jetbrains.compose.resources.StringResource
@@ -28,14 +30,63 @@ sealed interface AreaLabel {
     data object Unassigned : AreaLabel
 }
 
-/** [area] is set only under the All chip; [toggleEnabled] is false offline or while a request runs. */
+/** A label of the hub's catalog as the screen draws it; [color] is the hub's colour name (`blue`, `amber`…). */
+data class LabelUi(val id: String, val name: String, val color: String)
+
+/**
+ * [area] is set only under the All chip; [toggleEnabled] is false offline or while a request runs. [labels] are the
+ * catalog labels the flow carries, in catalog order; [canEditLabels] is false offline or when the hub has no labels.
+ */
 data class AutomationRow(
     val id: String,
     val name: String,
     val area: AreaLabel?,
     val enabled: Boolean,
     val toggleEnabled: Boolean,
+    val labels: List<LabelUi> = emptyList(),
+    val canEditLabels: Boolean = false,
 )
+
+/** The label switch shown above the list while a label filter is on; [enabled] is false offline or while one runs. */
+sealed interface LabelSwitchUi {
+    val enabled: Boolean
+
+    /** A choice: pick one of [options]; [canPick] is false for a choice of fewer than two labels. */
+    data class Choice(
+        val name: String,
+        val options: List<LabelUi>,
+        val current: String?,
+        val canPick: Boolean,
+        override val enabled: Boolean,
+    ) : LabelSwitchUi
+
+    /** A standalone label: turn all its flows on or off. */
+    data class Standalone(val label: LabelUi, override val enabled: Boolean) : LabelSwitchUi
+}
+
+/** The sheet that sets a flow's labels: a copy taken when it opened. [selected] holds catalog label ids only. */
+data class LabelEditor(
+    val flowId: String,
+    val flowName: String,
+    val options: List<LabelUi>,
+    val selected: Set<String>,
+    val saving: Boolean = false,
+    val error: StringResource? = null,
+)
+
+/** A one-shot snackbar message. */
+sealed interface RoutinesMessage {
+    data class Text(val res: StringResource) : RoutinesMessage
+
+    /** A label switch's outcome, worded like the web UI: "Summer picked: 2 on, 2 off." */
+    data class LabelSwitched(
+        val label: String,
+        val action: LabelAction,
+        val enabled: Int,
+        val disabled: Int,
+        val skipped: List<SkippedFlow>,
+    ) : RoutinesMessage
+}
 
 /** The two halves of the Routines tab. */
 enum class RoutineSection { Flows, WakeUp }
@@ -68,8 +119,14 @@ data class AutomationsUiState(
     val chips: List<AutomationChip>,
     val selectedChipKey: String,
     val rows: List<AutomationRow>,
-    val toast: StringResource?,
+    val toast: RoutinesMessage?,
     val section: RoutineSection = RoutineSection.Flows,
     val alarms: List<AlarmRow> = emptyList(),
     val editor: AlarmEditor? = null,
+    /** The catalog's labels, for the filter row; empty for a hub without labels (no row). */
+    val labelChips: List<LabelUi> = emptyList(),
+    /** The label filter, or null for every flow. */
+    val selectedLabel: String? = null,
+    val labelSwitch: LabelSwitchUi? = null,
+    val labelEditor: LabelEditor? = null,
 )

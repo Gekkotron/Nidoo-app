@@ -1,6 +1,11 @@
 package com.gekkotron.nidoo.demo
 
 import com.gekkotron.nidoo.dashboards.DashboardJson
+import com.gekkotron.nidoo.flows.FLOW_LABELS_TOPIC
+import com.gekkotron.nidoo.flows.FLOW_TOPIC_PREFIX
+import com.gekkotron.nidoo.flows.FlowDto
+import com.gekkotron.nidoo.flows.flowsJson
+import com.gekkotron.nidoo.flows.parseFlowLabelCatalog
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -116,6 +121,23 @@ class DemoHouseTest {
             .sortedBy { it.order }
         assertEquals(listOf("Soirée", "Énergie"), decoded.map { it.name })
         assertEquals(listOf(5, 4), decoded.map { it.widgets.size })
+    }
+
+    @Test
+    fun `the demo publishes labelled flows and a label catalog`() {
+        val messages = DemoHouse().retainedMessages()
+        val flows = messages.filter { it.topic.startsWith(FLOW_TOPIC_PREFIX) }
+            .map { flowsJson.decodeFromString<FlowDto>(it.payload) }
+        assertEquals(6, flows.size)
+        assertTrue(flows.all { "nidoo/automation/${it.id}" in messages.map { m -> m.topic } })
+        val catalog = assertNotNull(parseFlowLabelCatalog(messages.single { it.topic == FLOW_LABELS_TOPIC }.payload))
+        assertEquals(listOf("winter", "summer", "holidays"), catalog.labels.map { it.id })
+        assertEquals("winter", catalog.choices.single().current)
+        assertTrue(catalog.canPick("summer"))
+        // Every label a flow carries is in the catalog; Winter's flows are on and Summer's off, as picked.
+        assertTrue(flows.flatMap { it.labels }.all { catalog.label(it) != null })
+        assertTrue(flows.filter { "winter" in it.labels }.all { it.enabled })
+        assertTrue(flows.filter { "summer" in it.labels }.none { it.enabled })
     }
 
     private val zone = "nidoo/climate/zone/living"

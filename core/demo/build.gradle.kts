@@ -14,6 +14,7 @@ kotlin {
             implementation(project(":core:source"))
             implementation(project(":core:dashboards"))
             implementation(project(":core:climate"))
+            implementation(project(":core:flows"))
         }
     }
 }
