@@ -58,7 +58,7 @@ internal fun RoomCard(room: RoomCardUi, onOpen: () -> Unit, onLights: () -> Unit
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.chip.takeIf { it.alpha > 0f } ?: c.cardBorder),
                 contentAlignment = Alignment.Center,
             ) {
-                StaticIcon(roomGlyph(room.icon), modifier = Modifier.clearAndSetSemantics { })
+                StaticIcon(room.icon.glyph, modifier = Modifier.clearAndSetSemantics { })
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

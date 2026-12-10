@@ -1,5 +1,6 @@
 package com.gekkotron.nidoo.feature.home.presentation
 
+import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.CoverState
 import org.junit.Assert.assertEquals

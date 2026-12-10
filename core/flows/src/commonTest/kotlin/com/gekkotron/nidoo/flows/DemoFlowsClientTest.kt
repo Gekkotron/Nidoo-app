@@ -59,6 +59,16 @@ class DemoFlowsClientTest {
     }
 
     @Test
+    fun `setArea republishes the flow in its new room - and null takes it out`() = runTest {
+        assertTrue(client.setArea("heat", "kitchen").isSuccess)
+        assertEquals("kitchen", publishedFlow("heat").area)
+        snap = snap.copy(flows = snap.flows.map { if (it.id == "heat") it.copy(area = "kitchen") else it })
+        assertTrue(client.setArea("heat", null).isSuccess)
+        assertEquals(null, publishedFlow("heat").area)
+        assertEquals(404, assertIs<FlowsHttpError>(client.setArea("nope", "kitchen").exceptionOrNull()).status)
+    }
+
+    @Test
     fun `a pick switches the flows and publishes the new current label`() = runTest {
         val result = client.switchLabel("summer", LabelAction.Pick).getOrThrow()
         assertEquals(LabelSwitchResult("summer", "pick", enabled = listOf("cool"), disabled = listOf("heat")), result)

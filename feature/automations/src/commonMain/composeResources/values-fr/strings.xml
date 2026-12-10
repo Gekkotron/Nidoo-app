@@ -39,4 +39,9 @@
     <string name="label_switch_not_changed_many">%1$d non modifiées</string>
     <string name="label_reason_invalid">invalide</string>
     <string name="label_skipped_flow">%1$s (%2$s)</string>
+    <string name="rooms_title">Pièce</string>
+    <string name="rooms_none">Aucune pièce</string>
+    <string name="rooms_move_action">Déplacer dans une pièce</string>
+    <string name="rooms_move_failed">Impossible de déplacer l'automatisation</string>
+    <string name="rooms_hub_outdated">Mettez à jour votre hub Nidoo pour choisir une pièce depuis l'app</string>
 </resources>

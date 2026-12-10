@@ -74,6 +74,7 @@ import com.gekkotron.nidoo.feature.automations.resources.automations_loading
 import com.gekkotron.nidoo.feature.automations.resources.automations_offline_banner
 import com.gekkotron.nidoo.feature.automations.resources.automations_title
 import com.gekkotron.nidoo.feature.automations.resources.labels_edit_action
+import com.gekkotron.nidoo.feature.automations.resources.rooms_move_action
 import com.gekkotron.nidoo.feature.automations.resources.routines_section_flows
 import com.gekkotron.nidoo.feature.automations.resources.routines_section_wake_up
 import kotlinx.coroutines.launch
@@ -104,6 +105,10 @@ fun AutomationsScreen(
     onLabelEditorToggled: (String) -> Unit = {},
     onLabelEditorDismissed: () -> Unit = {},
     onLabelEditorSave: () -> Unit = {},
+    onRoomMenu: (String) -> Unit = {},
+    onRoomPicked: (String?) -> Unit = {},
+    onRoomMenuDismissed: () -> Unit = {},
+    onRoomMenuEditLabels: () -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val snackbar = remember { SnackbarHostState() }
@@ -169,13 +174,16 @@ fun AutomationsScreen(
                 else -> LazyColumn(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(NidooDimens.gridGap),
-                ) { items(state.rows, key = { it.id }) { row -> AutomationTile(row, onToggle, onEditLabels) } }
+                ) { items(state.rows, key = { it.id }) { row -> AutomationTile(row, onToggle, onRoomMenu, onEditLabels) } }
             }
             state.editor?.let { editor ->
                 AlarmEditorSheet(editor, onEditorTime, onEditorDayToggled, onEditorDismissed, onEditorSave)
             }
             state.labelEditor?.let { editor ->
                 LabelEditorSheet(editor, onLabelEditorToggled, onLabelEditorDismissed, onLabelEditorSave)
+            }
+            state.roomMenu?.let { menu ->
+                RoomMenuSheet(menu, onRoomPicked, onRoomMenuDismissed, onRoomMenuEditLabels)
             }
         }
     }
@@ -218,28 +226,37 @@ private fun AutomationChips(state: AutomationsUiState, onSelect: (String) -> Uni
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AutomationTile(row: AutomationRow, onToggle: (String, Boolean) -> Unit, onEditLabels: (String) -> Unit) {
+private fun AutomationTile(
+    row: AutomationRow,
+    onToggle: (String, Boolean) -> Unit,
+    onRoomMenu: (String) -> Unit,
+    onEditLabels: (String) -> Unit,
+) {
     val area = when (val label = row.area) {
         is AreaLabel.Named -> label.name
         AreaLabel.Unassigned -> stringResource(Res.string.automations_chip_unassigned)
         null -> null
     }
     val editLabels = stringResource(Res.string.labels_edit_action)
+    val move = stringResource(Res.string.rooms_move_action)
     // The whole tile is the switch, so TalkBack reads "<name>, <area>, switch, on/off" and the tile is the touch target.
-    // A long press (or the "Edit labels" accessibility action) opens the flow's labels.
+    // A long press (or the "Move to a room" accessibility action) opens the flow's room menu; "Edit labels" goes
+    // straight to its labels.
     NidooCard(
         Modifier.fillMaxWidth()
             .combinedClickable(
                 enabled = row.toggleEnabled,
                 role = Role.Switch,
-                onLongClick = if (row.canEditLabels) ({ onEditLabels(row.id) }) else null,
+                onLongClick = if (row.canMove) ({ onRoomMenu(row.id) }) else null,
                 onClick = { onToggle(row.id, !row.enabled) },
             )
             .semantics {
                 toggleableState = ToggleableState(row.enabled)
-                if (row.canEditLabels) {
-                    customActions = listOf(CustomAccessibilityAction(editLabels) { onEditLabels(row.id); true })
+                val actions = buildList {
+                    if (row.canMove) add(CustomAccessibilityAction(move) { onRoomMenu(row.id); true })
+                    if (row.canEditLabels) add(CustomAccessibilityAction(editLabels) { onEditLabels(row.id); true })
                 }
+                if (actions.isNotEmpty()) customActions = actions
             }
             .testTag("automation_row_${row.id}"),
         minHeight = 0.dp,

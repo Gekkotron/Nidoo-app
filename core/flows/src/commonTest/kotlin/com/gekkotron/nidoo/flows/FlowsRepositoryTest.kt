@@ -48,6 +48,13 @@ class FlowsRepositoryTest {
             return result
         }
 
+        val areaWrites = mutableListOf<Pair<String, String?>>()
+
+        override suspend fun setArea(id: String, area: String?): Result<Unit> {
+            areaWrites += id to area
+            return result
+        }
+
         override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> {
             switches += label to action
             return switchResult ?: result.map { LabelSwitchResult(label, action.wire) }
@@ -376,6 +383,31 @@ class FlowsRepositoryTest {
                 throw IllegalStateException("boom")
         }
         assertTrue(repo(boom).setWakeUp("w", 6, 15, listOf(1)).isFailure)
+    }
+
+    @Test
+    fun `setArea forwards to the client - changes no state - and turns an exception into a failure`() = runTest {
+        val client = FakeClient()
+        val r = repo(client)
+        r.onRetained("a", payload("a"))
+        val before = r.flows.value
+        assertTrue(r.setArea("a", "kitchen").isSuccess)
+        assertTrue(r.setArea("a", null).isSuccess)
+        assertEquals(listOf<Pair<String, String?>>("a" to "kitchen", "a" to null), client.areaWrites)
+        assertEquals(before, r.flows.value)
+        val boom = object : FlowsClient {
+            override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
+            override suspend fun setArea(id: String, area: String?): Result<Unit> = throw IllegalStateException("boom")
+        }
+        assertTrue(repo(boom).setArea("a", "kitchen").isFailure)
+    }
+
+    @Test
+    fun `a client without setArea fails it`() = runTest {
+        val bare = object : FlowsClient {
+            override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        assertTrue(repo(bare).setArea("a", "kitchen").isFailure)
     }
 
     private val catalogDoc =

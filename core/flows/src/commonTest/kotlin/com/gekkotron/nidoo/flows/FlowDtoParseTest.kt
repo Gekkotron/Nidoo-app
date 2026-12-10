@@ -21,6 +21,23 @@ class FlowDtoParseTest {
         assertEquals(FlowDto("b", "Night", "bedroom", false), dto)
     }
 
+    @Test
+    fun `a flow from a hub without area has none`() {
+        val dto = flowsJson.decodeFromString<FlowDto>("""{"id":"a","name":"Morning","enabled":true,"labels":[]}""")
+        assertNull(dto.area)
+    }
+
+    @Test
+    fun `a null area reads as no room`() {
+        assertNull(flowsJson.decodeFromString<FlowDto>("""{"id":"a","name":"Morning","area":null}""").area)
+    }
+
+    @Test
+    fun `the area round-trips through the flow's json`() {
+        val dto = FlowDto("a", "Morning", area = "kitchen")
+        assertEquals(dto, flowsJson.decodeFromString<FlowDto>(flowsJson.encodeToString(FlowDto.serializer(), dto)))
+    }
+
     private fun decode(wakeUp: String, labels: String = """["wake-up"]""") =
         flowsJson.decodeFromString<FlowDto>("""{"id":"w","name":"Alarm","labels":$labels,"wake_up":$wakeUp}""")
 

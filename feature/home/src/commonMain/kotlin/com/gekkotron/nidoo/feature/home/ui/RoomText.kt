@@ -3,11 +3,9 @@ package com.gekkotron.nidoo.feature.home.ui
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import com.gekkotron.nidoo.designsystem.icons.NidooGlyph
 import com.gekkotron.nidoo.feature.home.resources.*
 import com.gekkotron.nidoo.feature.home.presentation.RoomCardUi
 import com.gekkotron.nidoo.feature.home.presentation.RoomCommands
-import com.gekkotron.nidoo.feature.home.presentation.RoomIcon
 import com.gekkotron.nidoo.feature.home.presentation.ShutterAction
 import com.gekkotron.nidoo.model.CoverState
 
@@ -49,17 +47,3 @@ internal fun shutterActionLabel(room: RoomCardUi): String = stringResource(
     },
     roomName(room),
 )
-
-internal fun roomGlyph(icon: RoomIcon): NidooGlyph = when (icon) {
-    RoomIcon.LIVING_ROOM -> NidooGlyph.SOFA
-    RoomIcon.KITCHEN -> NidooGlyph.POT
-    RoomIcon.BEDROOM -> NidooGlyph.BED
-    RoomIcon.BATHROOM -> NidooGlyph.BATH
-    RoomIcon.OFFICE -> NidooGlyph.DESK
-    RoomIcon.GARAGE -> NidooGlyph.CAR
-    RoomIcon.GARDEN -> NidooGlyph.LEAF
-    RoomIcon.ENTRANCE -> NidooGlyph.ENTRY_DOOR
-    RoomIcon.LAUNDRY -> NidooGlyph.WASHER
-    RoomIcon.TOILET -> NidooGlyph.TOILET
-    RoomIcon.GENERIC -> NidooGlyph.HOUSE
-}

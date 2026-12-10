@@ -39,4 +39,9 @@
     <string name="label_switch_not_changed_many">%1$d not changed</string>
     <string name="label_reason_invalid">invalid</string>
     <string name="label_skipped_flow">%1$s (%2$s)</string>
+    <string name="rooms_title">Room</string>
+    <string name="rooms_none">No room</string>
+    <string name="rooms_move_action">Move to a room</string>
+    <string name="rooms_move_failed">Could not move the automation</string>
+    <string name="rooms_hub_outdated">Update your Nidoo hub to pick a room from the app</string>
 </resources>
