@@ -9,6 +9,8 @@ plugins {
     id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlinx.kover")
     id("nidoo.kmp.ios")
+    // Without it AGP lints only the host tests, not commonMain/androidMain; :app:lintDebug checks this module.
+    id("com.android.lint")
 }
 
 kotlin {
