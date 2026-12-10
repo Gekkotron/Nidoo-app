@@ -81,4 +81,18 @@
     <string name="alert_frigate_gls_detected">GLS détecté</string>
     <string name="alert_frigate_ups_detected">UPS détecté</string>
     <string name="alert_frigate_usps_detected">USPS détecté</string>
+
+    <string name="alert_hub_restarted">Le hub a redémarré après un arrêt inattendu (hors service pendant %1$s).</string>
+    <string name="alert_hub_restarted_unknown">Le hub a redémarré après un arrêt inattendu.</string>
+    <string name="alert_service_unreachable">%1$s : aucune réponse depuis %2$s</string>
+    <string name="alert_service_unreachable_now">%1$s : aucune réponse</string>
+    <string name="alert_service_back">%1$s : répond de nouveau après %2$s</string>
+    <string name="alert_service_back_now">%1$s : répond de nouveau</string>
+    <string name="alert_service_reason">%1$s (%2$s)</string>
+    <string name="alert_service_broker">Broker MQTT</string>
+    <string name="alert_service_zigbee2mqtt">Zigbee2MQTT</string>
+    <string name="alert_service_database">Base de données</string>
+    <string name="alert_service_weather">Open-Meteo</string>
+    <string name="alert_service_solar">Solcast</string>
+    <string name="alert_service_other">Service %1$s</string>
 </resources>

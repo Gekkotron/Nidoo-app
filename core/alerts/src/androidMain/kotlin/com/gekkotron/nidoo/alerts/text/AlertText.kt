@@ -9,7 +9,8 @@ import java.util.Locale
 /**
  * The body an alert's notification shows (localized alerts spec §5.2): the sentence its [AlertLoc] names, in
  * [Resources]' language, or the server's English [Alert.body] whenever the hint is missing, unknown or incomplete.
- * The parsing is the common [frigateSentence]; the screens write the same sentences from CMP resources.
+ * The parsing is the common [frigateSentence] and [systemSentence]; the screens write the same sentences from CMP
+ * resources.
  */
 object AlertText {
     /** Frigate label → (noun, "detected" sentence). */
@@ -36,8 +37,41 @@ object AlertText {
         FrigateLabel.USPS to (R.string.alert_frigate_usps to R.string.alert_frigate_usps_detected),
     )
 
+    /** Hub service → its name; a service missing here reads as `alert_service_other`. */
+    internal val SERVICE_NAMES: Map<HubService, Int> = mapOf(
+        HubService.BROKER to R.string.alert_service_broker,
+        HubService.ZIGBEE2MQTT to R.string.alert_service_zigbee2mqtt,
+        HubService.DATABASE to R.string.alert_service_database,
+        HubService.WEATHER to R.string.alert_service_weather,
+        HubService.SOLAR to R.string.alert_service_solar,
+    )
+
     fun body(alert: Alert, resources: Resources): String =
-        frigateSentence(alert)?.let { render(it, resources) } ?: alert.body
+        frigateSentence(alert)?.let { render(it, resources) }
+            ?: systemSentence(alert)?.let { render(it, resources) }
+            ?: alert.body
+
+    private fun render(sentence: SystemSentence, resources: Resources): String = when (sentence) {
+        is SystemSentence.HubRestarted -> sentence.minutes
+            ?.let { resources.getString(R.string.alert_hub_restarted, durationText(it)) }
+            ?: resources.getString(R.string.alert_hub_restarted_unknown)
+        is SystemSentence.ServiceUnreachable -> {
+            val name = serviceName(sentence.known, sentence.service, resources)
+            val text = sentence.minutes
+                ?.let { resources.getString(R.string.alert_service_unreachable, name, durationText(it)) }
+                ?: resources.getString(R.string.alert_service_unreachable_now, name)
+            sentence.reason?.let { resources.getString(R.string.alert_service_reason, text, it) } ?: text
+        }
+        is SystemSentence.ServiceBack -> {
+            val name = serviceName(sentence.known, sentence.service, resources)
+            sentence.minutes
+                ?.let { resources.getString(R.string.alert_service_back, name, durationText(it)) }
+                ?: resources.getString(R.string.alert_service_back_now, name)
+        }
+    }
+
+    private fun serviceName(known: HubService?, raw: String, resources: Resources): String =
+        known?.let { resources.getString(SERVICE_NAMES.getValue(it)) } ?: resources.getString(R.string.alert_service_other, raw)
 
     private fun render(sentence: FrigateSentence, resources: Resources): String {
         val (noun, detected) = FRIGATE_LABELS.getValue(sentence.label)
