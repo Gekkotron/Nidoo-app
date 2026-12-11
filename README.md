@@ -78,6 +78,8 @@ The debug build talks to a built-in demo house, so no broker is needed.
 
 Build and test: `./gradlew check koverXmlReport`.
 
+Lint: `./gradlew :app:lintDebug` lints the app and every module it depends on, as CI does. Issues listed in `app/lint-baseline.xml` are ignored, so only new ones fail; Compose and translation warnings count as errors. After fixing baselined issues, refresh the baseline with `./gradlew :app:updateLintBaseline`.
+
 The shared modules' tests also run on iOS, but only on CI: they need the iOS Simulator, which `check` does not boot on your Mac. To run them locally, add `-Pnidoo.iosTests` (this boots a Simulator).
 
 ## Run on your iPhone

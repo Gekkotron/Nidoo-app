@@ -29,6 +29,37 @@ val signingProps = Properties().apply {
 }
 val hasSigningConfig = signingPropsFile.canRead()
 
+// Lint checks the lint block below promotes to errors (the targeted form of warningsAsErrors).
+// Compose: every check the Compose, Activity Compose and Lifecycle libraries ship for composables
+// (listed under "Included Additional Checks" in app/build/reports/lint-results-debug.html).
+val composeLintChecks = setOf(
+    "ArcAnimationSpecTypeIssue", "AutoboxingStateCreation", "AutoboxingStateValueProperty",
+    "ComposableNaming", "CompositionLocalNaming", "ConfigurationScreenWidthHeight",
+    "ConstantContentStateKeyInItemsCall", "ContextCastToActivity", "CoroutineCreationDuringComposition",
+    "DisallowLookaheadAnimationVisualDebug", "FlowOperatorInvokedInComposition", "FrequentlyChangingValue",
+    "InvalidColorHexValue", "InvalidLanguageTagDelimiter", "LaunchDuringComposition",
+    "LifecycleCurrentStateInComposition", "LocalContextConfigurationRead", "LocalContextGetResourceValueCall",
+    "LocalContextResourcesRead", "MissingColorAlphaChannel", "ModifierFactoryExtensionFunction",
+    "ModifierFactoryReturnType", "ModifierFactoryUnreferencedReceiver", "ModifierNodeInspectableProperties",
+    "ModifierParameter", "MultipleAwaitPointerEventScopes", "MutableCollectionMutableState",
+    "NoCollectCallFound", "NonObservableLocale", "OpaqueUnitKey", "ProduceStateDoesNotAssignValue",
+    "RememberInComposition", "RememberReturnType", "RememberSaveableSaverParameter", "RetainLeaksContext",
+    "RetainRememberObserver", "RetainUnitType", "RetainingDoNotRetainType", "ReturnFromAwaitPointerEventScope",
+    "StateFlowValueCalledInComposition", "SuspiciousCompositionLocalModifierRead", "SuspiciousModifierThen",
+    "UnnecessaryComposedModifier", "UnrememberedMutableState", "UnusedBoxWithConstraintsScope",
+    "UnusedContentLambdaTargetStateParameter", "UnusedCrossfadeTargetStateParameter",
+    "UnusedMaterial3ScaffoldPaddingParameter", "UnusedSharedTransitionModifierParameter",
+    "UnusedTargetStateInContentKeyLambda", "UnusedTransitionTargetStateParameter",
+    "UseOfNonLambdaOffsetOverload", "UsingMaterialAndMaterial3Libraries", "ViewModelConstructorInComposable",
+)
+// Translations of the Android res/ strings (fr and en). Compose Multiplatform composeResources/ strings
+// are not Android resources, so lint does not check them.
+val translationLintChecks = setOf(
+    "MissingTranslation", "ExtraTranslation", "MissingDefaultResource", "MissingQuantity",
+    "ImpliedQuantity", "UnusedQuantity", "PluralsCandidate", "StringFormatCount", "StringFormatMatches",
+    "StringFormatInvalid",
+)
+
 android {
     namespace = "com.gekkotron.nidoo"
     if (hasSigningConfig) {
@@ -64,6 +95,20 @@ android {
     }
     androidResources {
         generateLocaleConfig = true
+    }
+    lint {
+        // Lint the app and every module it depends on in one report, against one baseline.
+        checkDependencies = true
+        // Issues that predate CI lint live in the baseline; only new ones fail the build.
+        // Regenerate after fixing some: ./gradlew :app:updateLintBaseline
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        // Compose and translation checks fail the build even where lint only warns.
+        error += composeLintChecks + translationLintChecks
+        // Dependency-update nags hit the network and change with each release, so the baseline would drift.
+        disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion")
+        xmlReport = false
+        sarifReport = true
     }
     packaging {
         resources {

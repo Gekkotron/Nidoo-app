@@ -7,6 +7,8 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("org.jetbrains.kotlinx.kover")
     id("nidoo.kmp.ios")
+    // Lets :app:lintDebug (checkDependencies) analyse this module's sources.
+    id("com.android.lint")
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")

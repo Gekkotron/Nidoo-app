@@ -2,6 +2,8 @@
 plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlinx.kover")
+    // Lets :app:lintDebug (checkDependencies) analyse this module's sources.
+    id("com.android.lint")
 }
 
 kotlin {
