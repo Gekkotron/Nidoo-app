@@ -36,13 +36,10 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.unit.ColorProvider
 import com.gekkotron.nidoo.feature.widget.R
 import com.gekkotron.nidoo.feature.widget.TileAction
-import com.gekkotron.nidoo.feature.widget.TileActions
 import com.gekkotron.nidoo.feature.widget.model.LinkStatus
-import com.gekkotron.nidoo.feature.widget.model.TileIcon
 import com.gekkotron.nidoo.feature.widget.model.TileSnapshot
 import com.gekkotron.nidoo.feature.widget.model.TileStatus
 import com.gekkotron.nidoo.feature.widget.model.TileValue
-import com.gekkotron.nidoo.feature.widget.model.WidgetCommand
 import com.gekkotron.nidoo.feature.widget.model.WidgetConfig
 import com.gekkotron.nidoo.model.AlarmMode
 import com.gekkotron.nidoo.model.AlarmState
@@ -128,7 +125,7 @@ internal fun tileGrid(width: Dp, height: Dp, tiles: Int): TileGrid {
 fun tilesThatFit(width: Dp, height: Dp): Int = tileGrid(width, height, WidgetConfig.MAX_ENTITIES).count
 
 /** Sizes inside one tile, picked from the tile's own size so text never gets squeezed out by the icon or the buttons. */
-private data class TileStyle(
+internal data class TileStyle(
     val chip: Dp,
     val icon: Dp,
     val padding: Dp,
@@ -172,7 +169,7 @@ private fun tileStyle(width: Dp, height: Dp, alone: Boolean): TileStyle {
  */
 private fun tone(day: Long, night: Long) = ColorProvider(day = Color(day), night = Color(night))
 
-private object Palette {
+internal object Palette {
     val content = tone(0xFF1F2420, 0xFFE8ECFF)
     val contentOn = tone(0xFF5C4208, 0xFFFFF3DC)
     val muted = tone(0xFF5F665C, 0xFFA3A9C6)
@@ -246,99 +243,6 @@ private fun Grid(state: WidgetUiState, actions: WidgetActions, grid: TileGrid) {
 }
 
 @Composable
-/** [showTime]: there is no footer (one row), so a fresh tile carries the widget's last refresh time itself. */
-private fun Tile(tile: TileSnapshot?, state: WidgetUiState, actions: WidgetActions, style: TileStyle, showTime: Boolean, modifier: GlanceModifier) {
-    val context = LocalContext.current
-    val status = tile?.effectiveStatus(state.now)
-    val dim = tile == null || tile.isStale(state.now) || !tile.available
-    val on = tile?.isOn(state.now) == true
-    val text = when {
-        tile == null -> "—"
-        status == TileStatus.REMOVED -> context.getString(R.string.widget_removed)
-        status == TileStatus.PENDING -> "…"
-        else -> {
-            val locale = context.resources.configuration.locales[0]
-            val value = TileText.of(context, tile.value, locale)
-            // A stale value says when it was last live, so a cached tile is not read as the current state. The refresh
-            // time of a one-row widget is never later than the value itself: a refresh that heard nothing keeps the value.
-            val at = if (tile.isStale(state.now)) tile.updatedAt else state.lastFresh?.takeIf { showTime }?.let { minOf(it, tile.updatedAt ?: it) }
-            val since = at?.let { TileText.since(it, state.now, locale) }
-            since?.let { "$value · $it" } ?: value
-        }
-    }
-    val tap = tile?.let { actions.tap(TileActions.forTap(it, state.armMode)) } ?: actions.openApp()
-    val valueColor = when {
-        on -> Palette.contentOn
-        dim -> Palette.dim
-        else -> Palette.content
-    }
-    val nameColor = if (on) Palette.mutedOn else if (dim) Palette.dim else Palette.muted
-    val iconColor = if (on) Palette.iconOn else if (dim) Palette.dim else Palette.icon
-    val surface = if (on) R.drawable.widget_tile_on else R.drawable.widget_tile
-    val chip = if (on) R.drawable.widget_chip_on else R.drawable.widget_chip
-    val name = tile?.name ?: "—"
-    val coverButtons = style.coverButtons && tile != null && tile.kind == Kind.COVER && status != TileStatus.REMOVED
-
-    Row(
-        modifier.background(ImageProvider(surface)).padding(horizontal = style.padding).clickable(tap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconChip(iconRes(tile?.icon), chip, iconColor, chipSize = style.chip, iconSize = style.icon)
-        Spacer(GlanceModifier.width(style.iconGap))
-        Column(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            val value = TextStyle(color = valueColor, fontWeight = FontWeight.Bold, fontSize = style.valueSize)
-            val label = TextStyle(color = nameColor, fontSize = style.nameSize)
-            if (style.valueFirst) {
-                Text(text, maxLines = 1, style = value)
-                Text(name, maxLines = 1, style = label)
-            } else {
-                Text(name, maxLines = 1, style = label)
-                Text(text, maxLines = 1, style = value)
-            }
-        }
-        if (status == TileStatus.FAILED) {
-            Spacer(GlanceModifier.width(6.dp))
-            Box(GlanceModifier.size(18.dp).background(ImageProvider(R.drawable.widget_badge)), contentAlignment = Alignment.Center) {
-                Text("!", style = TextStyle(color = Palette.onError, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center))
-            }
-        }
-        if (coverButtons && tile != null) {
-            Spacer(GlanceModifier.width(8.dp))
-            CoverButtons(tile, actions)
-        }
-    }
-}
-
-@Composable
-private fun IconChip(@DrawableRes icon: Int, @DrawableRes chip: Int, tint: ColorProvider, chipSize: Dp, iconSize: Dp) {
-    Box(GlanceModifier.size(chipSize).background(ImageProvider(chip)), contentAlignment = Alignment.Center) {
-        Image(ImageProvider(icon), contentDescription = null, colorFilter = ColorFilter.tint(tint), modifier = GlanceModifier.size(iconSize))
-    }
-}
-
-@Composable
-private fun CoverButtons(tile: TileSnapshot, actions: WidgetActions) {
-    val context = LocalContext.current
-    val buttons = listOf(
-        WidgetCommand.Open to R.string.widget_cover_open,
-        WidgetCommand.Stop to R.string.widget_cover_stop,
-        WidgetCommand.Close to R.string.widget_cover_close,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        buttons.forEachIndexed { i, (command, label) ->
-            if (i > 0) Spacer(GlanceModifier.width(4.dp))
-            Box(
-                GlanceModifier.background(ImageProvider(R.drawable.widget_pill)).padding(horizontal = 10.dp, vertical = 6.dp)
-                    .clickable(actions.tap(TileActions.coverButton(tile, command))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(context.getString(label), maxLines = 1, style = TextStyle(color = Palette.content, fontWeight = FontWeight.Medium, fontSize = 12.sp))
-            }
-        }
-    }
-}
-
-@Composable
 private fun Footer(state: WidgetUiState, actions: WidgetActions) {
     val context = LocalContext.current
     val time = state.lastFresh?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) }
@@ -392,16 +296,4 @@ private fun Message(@DrawableRes icon: Int, text: String, onClick: Action) {
             Text(text, maxLines = 2, style = TextStyle(color = Palette.content, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
         }
     }
-}
-
-private fun iconRes(icon: TileIcon?): Int = when (icon) {
-    TileIcon.LIGHT -> R.drawable.ic_widget_light
-    TileIcon.SWITCH -> R.drawable.ic_widget_switch
-    TileIcon.COVER -> R.drawable.ic_widget_cover
-    TileIcon.CLIMATE -> R.drawable.ic_widget_climate
-    TileIcon.TEMPERATURE -> R.drawable.ic_widget_temperature
-    TileIcon.ALARM -> R.drawable.ic_widget_alarm
-    TileIcon.BUTTON -> R.drawable.ic_widget_button
-    TileIcon.MEDIA -> R.drawable.ic_widget_media
-    TileIcon.SENSOR, null -> R.drawable.ic_widget_sensor
 }

@@ -16,23 +16,13 @@ import com.gekkotron.nidoo.model.DiagnosticSink
 import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
 import com.gekkotron.nidoo.model.HubGroup
-import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.NidooJson
-import com.gekkotron.nidoo.model.StateValue
-import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import com.gekkotron.nidoo.model.UiOverride
 import com.gekkotron.nidoo.model.UiOverrides
-import com.gekkotron.nidoo.model.effectiveKind
 import com.gekkotron.nidoo.source.discovery.DiscoveredEntity
-import com.gekkotron.nidoo.source.discovery.DiscoveryParser
 import com.gekkotron.nidoo.source.discovery.DiscoveryResult
-import com.gekkotron.nidoo.source.discovery.LightAttachment
-import com.gekkotron.nidoo.source.discovery.SensorAttachment
 import com.gekkotron.nidoo.state.CommandTracker
 import com.gekkotron.nidoo.state.StateStore
-import com.gekkotron.nidoo.state.kinds.Encoded
-import com.gekkotron.nidoo.state.kinds.KindMappers
-import com.gekkotron.nidoo.state.mqtt.MqttBindings
 import com.gekkotron.nidoo.transport.LinkState
 import com.gekkotron.nidoo.transport.MqttMessage
 import com.gekkotron.nidoo.transport.MqttTransport
@@ -47,18 +37,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -139,26 +121,18 @@ class MqttDiscoverySource(
     private val subscriptionMutex = Mutex()
     private var appliedStateTopics = emptySet<String>() // guarded by subscriptionMutex
 
-    private class Snapshot(val entities: Map<String, Entity>, val devices: Map<String, Device>, val areas: List<Area>)
-
     init {
         if (climateSink != null) {
             climateSink.clear()
-            scope.launch {
-                link.map { it is LinkState.Connected }.distinctUntilChanged().filter { it }.collect { climateSink.markLinkUp() }
-            }
+            scope.onEachLinkUp(link) { climateSink.markLinkUp() }
         }
         if (dashboardsSink != null) {
             dashboardsSink.clear()
-            scope.launch {
-                link.map { it is LinkState.Connected }.distinctUntilChanged().filter { it }.collect { dashboardsSink.markLinkUp() }
-            }
+            scope.onEachLinkUp(link) { dashboardsSink.markLinkUp() }
         }
         if (flowsSink != null) {
             flowsSink.clear()
-            scope.launch {
-                link.map { it is LinkState.Connected }.distinctUntilChanged().filter { it }.collect { flowsSink.markLinkUp() }
-            }
+            scope.onEachLinkUp(link) { flowsSink.markLinkUp() }
         }
         // Undispatched so the collector is subscribed before any subscription can replay retained messages. What is
         // waiting is read as one batch, the house rebuilt once at its end: rebuilt per config, a few hundred configs
@@ -178,14 +152,7 @@ class MqttDiscoverySource(
             stateTopics.debounce(SUBSCRIPTION_DEBOUNCE).collect { applyStateTopics(it) }
         }
         scope.launch {
-            // Settle once the broker's retained replay has started and then gone quiet, on a link that stayed
-            // up. Without live traffic nothing is settled: a stalled link must not prune the cached house.
-            while (true) {
-                link.first { it is LinkState.Connected }
-                val before = liveMessages.value
-                combine(link, liveMessages) { l, n -> l !is LinkState.Connected || n != before }.first { it }
-                if (link.value is LinkState.Connected && replayWentQuiet()) break
-            }
+            awaitReplayed(link, liveMessages, newLiveTopics)
             settle()
         }
     }
@@ -205,35 +172,8 @@ class MqttDiscoverySource(
         store.retainPayloads(topics)
     }
 
-    override suspend fun send(uniqueId: String, command: Command): CommandResult {
-        val entity = _entities.value[uniqueId] ?: return CommandResult.Rejected("unknown entity $uniqueId")
-        val bindings = entity.bindings as? MqttBindings ?: return CommandResult.Rejected("not an MQTT entity")
-        val state = store.states.value[uniqueId]
-        if (state != null && !state.available) return CommandResult.Rejected("unavailable")
-        val mapper = KindMappers.forEntity(entity)
-        val previous = state?.value ?: StateValue.Unknown
-        val publish = when (val encoded = mapper.encode(bindings, command, previous)) {
-            is Encoded.NotSupported -> return CommandResult.Rejected(encoded.reason)
-            is Encoded.Publish -> encoded
-        }
-        val confirmBy = if (bindings.bool("optimistic", false)) emptySet() else mapper.feedbackTopics(bindings, command)
-        val hasFeedback = confirmBy.isNotEmpty()
-        val predicted = mapper.predict(command, previous)
-        tracker.track(uniqueId, command, predicted, hasFeedback, confirmBy)
-        try {
-            for (m in publish.messages) transport.publish(m.topic, m.payload.encodeToByteArray(), m.qos, m.retain)
-        } catch (e: PublishFailed) {
-            tracker.abort(uniqueId)
-            return CommandResult.Rejected(e.message ?: "publish failed")
-        } catch (e: Throwable) {
-            // Cancelled mid-publish (the caller left) or an unexpected error: without this, an entity with no
-            // feedback (no timeout armed) would show its prediction as pending until its next state message.
-            tracker.abort(uniqueId)
-            throw e
-        }
-        if (!hasFeedback) store.confirmPending(uniqueId, predicted?.let { mapper.settle(command, it) })
-        return CommandResult.Accepted
-    }
+    override suspend fun send(uniqueId: String, command: Command): CommandResult =
+        publishCommand(_entities.value[uniqueId], uniqueId, command, store, tracker, transport)
 
     /**
      * Applies locally, then publishes retained. A default override removes the retained message (an
@@ -281,15 +221,7 @@ class MqttDiscoverySource(
 
     override suspend fun restore(messages: Map<String, String>) {
         if (settled) return // the broker already replayed everything; a late cache would only add ghosts
-        // Configs first so state messages find their entity, then overrides, then states.
-        val ordered = messages.entries.sortedBy { (topic, _) ->
-            when {
-                topic.endsWith("/config") && prefixes.any { topic.startsWith("$it/") } -> 0
-                topic.startsWith(UI_PREFIX) -> 1
-                topic.startsWith(HUB_GROUP_PREFIX) && topic.endsWith(HUB_GROUP_DEFINITION_SUFFIX) -> 2
-                else -> 3
-            }
-        }
+        val ordered = messages.entries.sortedBy { (topic, _) -> restoreRank(topic, prefixes) }
         for ((topic, payload) in ordered) handle(MqttMessage(topic, payload.encodeToByteArray(), retained = true), restored = true)
         publishEntitiesIfChanged()
     }
@@ -303,31 +235,7 @@ class MqttDiscoverySource(
             if (areasDocument.areas.isNotEmpty()) add(AREAS_TOPIC)
             addAll(store.subscriptionTopics())
         }
-        payloads.filterKeys { it in keep }.mapNotNull { (topic, payload) -> redact(topic, payload)?.let { topic to it } }.toMap()
-    }
-
-    /** An alarm panel's `code` is its PIN: it never goes to the cache (entity cache spec §1.5). */
-    private fun redact(topic: String, payload: String): String? {
-        if (prefixes.none { topic.startsWith("$it/alarm_control_panel/") }) return payload
-        val config = try {
-            NidooJson.parseToJsonElement(payload) as? JsonObject
-        } catch (e: SerializationException) {
-            null
-        } ?: return null
-        return if ("code" in config) JsonObject(config - "code").toString() else payload
-    }
-
-    /** True once no new topic arrived for [SETTLE_QUIET] (or [SETTLE_MAX] passed); false if the link dropped. */
-    private suspend fun replayWentQuiet(): Boolean {
-        val maxRounds = SETTLE_MAX.inWholeMilliseconds / SETTLE_QUIET.inWholeMilliseconds
-        var rounds = 0L
-        do {
-            val seen = newLiveTopics.value
-            delay(SETTLE_QUIET)
-            rounds++
-            if (link.value !is LinkState.Connected) return false
-        } while (newLiveTopics.value != seen && rounds < maxRounds)
-        return true
+        payloads.filterKeys { it in keep }.mapNotNull { (topic, payload) -> redact(topic, payload, prefixes)?.let { topic to it } }.toMap()
     }
 
     /** The broker has replayed what it holds: restored configs and overrides it did not re-send are gone. */
@@ -402,7 +310,7 @@ class MqttDiscoverySource(
                 topic.startsWith(UI_PREFIX) -> onOverride(topic.removePrefix(UI_PREFIX), payload)
                 topic.startsWith(HUB_GROUP_PREFIX) && topic.endsWith(HUB_GROUP_DEFINITION_SUFFIX) ->
                     onHubGroupDefinition(hubGroupIdOf(topic), payload)
-                else -> when (val r = parseDiscovery(topic, payload)) {
+                else -> when (val r = parseDiscovery(topic, payload, prefixes)) {
                     DiscoveryResult.NotDiscovery -> {
                         // A state or availability message must find the entities of the configs read before it.
                         publishEntitiesIfChanged()
@@ -461,14 +369,6 @@ class MqttDiscoverySource(
         }
     }
 
-    private fun parseDiscovery(topic: String, payload: String): DiscoveryResult {
-        for (p in prefixes) {
-            val r = DiscoveryParser.parse(p, topic, payload)
-            if (r !is DiscoveryResult.NotDiscovery) return r
-        }
-        return DiscoveryResult.NotDiscovery
-    }
-
     private fun replaceDiscovered(topic: String, items: List<DiscoveredEntity>?) {
         synchronized(lock) {
             if (items == null) discovered.remove(topic) else discovered[topic] = items
@@ -484,30 +384,7 @@ class MqttDiscoverySource(
     /** Rebuilds and publishes everything under [lock], so a stale snapshot can never be written last. */
     private fun publishEntities(): Unit = synchronized(lock) {
         entitiesChanged = false
-        val snapshot = run {
-            val all = discovered.values.flatten()
-            val declared = areasDocument.areas
-            val raws = all.map { d ->
-                val ui = overrides[d.entity.uniqueId] ?: UiOverride()
-                Triple(d, ui, resolveArea(ui.area ?: d.device?.suggestedArea ?: d.device?.pathArea ?: UNASSIGNED_AREA, declared))
-            }
-            // Undeclared rooms that differ only in case ("salon" from a path, "Salon" from suggested_area)
-            // are one room, under the first spelling in sort order.
-            val declaredIds = declared.mapTo(mutableSetOf()) { it.id }
-            val canonical = raws.map { it.third }.filter { it !in declaredIds && it != UNASSIGNED_AREA }
-                .groupBy { it.lowercase() }.mapValues { (_, spellings) -> spellings.min() }
-            val entities = raws.associate { (d, ui, raw) ->
-                val area = canonical[raw.lowercase()]?.takeIf { raw !in declaredIds } ?: raw
-                val named = d.entity.copy(name = ui.name ?: d.entity.name, area = area, ui = ui)
-                d.entity.uniqueId to named.copy(kind = effectiveKind(d.entity.protocolKind, ui))
-            }
-            // Recomputed from scratch every time, so it stays correct regardless of the order the cover
-            // and its "Moving" sensor arrive in, and clears when either is removed.
-            // SensorAttachment wins a conflict: it is applied last.
-            val partOf = LightAttachment.compute(entities.values) + SensorAttachment.compute(entities.values)
-            val attached = entities.mapValues { (id, e) -> partOf[id]?.let { e.copy(partOf = it) } ?: e }
-            Snapshot(attached, all.mapNotNull { it.device }.associateBy { it.id }, computeAreas(declared, attached.values))
-        }
+        val snapshot = assembleSnapshot(discovered.values.flatten(), overrides, areasDocument.areas)
         // Lock order is always source -> store; the store never calls back into the source.
         store.setEntities(snapshot.entities.values)
         // Devices before the entities that point at them: whoever combines the two never sees an entity whose device
@@ -522,50 +399,7 @@ class MqttDiscoverySource(
         if (value == null) remove(key) else this[key] = value
     }
 
-    private fun resolveArea(raw: String, declared: List<Area>): String =
-        declared.firstOrNull { it.id == raw || it.name.equals(raw, ignoreCase = true) }?.id ?: raw
-
-    /** "julien" → "Julien", "salle_de_bain" → "Salle de bain"; the id stays raw. */
-    private fun implicitName(raw: String): String =
-        raw.replace('_', ' ').replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-
-    private fun computeAreas(declared: List<Area>, entities: Collection<Entity>): List<Area> {
-        val used = entities.mapTo(mutableSetOf()) { it.area }
-        val declaredIds = declared.mapTo(mutableSetOf()) { it.id }
-        val ordered = declared.sortedWith(compareBy<Area>({ it.order ?: Int.MAX_VALUE }, { it.name }))
-        val implicit = (used - declaredIds - UNASSIGNED_AREA).sorted().map { Area(it, implicitName(it)) }
-        val unassigned = if (UNASSIGNED_AREA in used && UNASSIGNED_AREA !in declaredIds) listOf(Area(UNASSIGNED_AREA, UNASSIGNED_AREA)) else emptyList()
-        return ordered + implicit + unassigned
-    }
-
     private fun report(message: String) = diagnostics.report(Diagnostic("discovery", message))
-
-    /** The flow id of an `nidoo/automation/<id>` topic (exactly one non-empty segment after the prefix), else null. */
-    private fun flowIdOf(topic: String): String? =
-        topic.takeIf { it.startsWith(FLOW_PREFIX) }?.removePrefix(FLOW_PREFIX)?.takeIf { it.isNotEmpty() && '/' !in it }
-
-    /**
-     * A Climat engine topic (`nidoo/climate/house`, `nidoo/climate/zone/…`: zone documents and the
-     * hold command), never an entity. The hub's climate devices are discovered under the same
-     * prefix (`nidoo/climate/<node>/climate/config`); those end in `/config` and stay discovery.
-     */
-    private fun isClimateDocument(topic: String): Boolean =
-        !topic.endsWith("/config") &&
-            (topic == ClimateTopics.PREFIX + "/house" || topic.startsWith(ClimateTopics.PREFIX + "/zone/"))
-
-    /** The dashboard id of an `nidoo/ui/dashboards/<id>` topic (exactly one non-empty segment), else null. */
-    private fun dashboardIdOf(topic: String): String? =
-        topic.takeIf { it.startsWith(DASHBOARD_PREFIX) }?.removePrefix(DASHBOARD_PREFIX)?.takeIf { it.isNotEmpty() && '/' !in it }
-
-    /** `nidoo/ui/` documents that are not entity overrides (`_home`, `_types`, `ambiances/x`, nested dashboards...), except [AREAS_TOPIC]. */
-    private fun isIgnoredUiDocument(topic: String): Boolean {
-        if (!topic.startsWith(UI_PREFIX) || topic == AREAS_TOPIC) return false
-        val rest = topic.removePrefix(UI_PREFIX)
-        return rest.startsWith("_") || '/' in rest
-    }
-
-    private fun hubGroupIdOf(topic: String): String =
-        topic.removePrefix(HUB_GROUP_PREFIX).removeSuffix(HUB_GROUP_DEFINITION_SUFFIX)
 
     companion object {
         const val DEFAULT_PREFIX = "homeassistant"
