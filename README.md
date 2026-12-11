@@ -142,6 +142,16 @@ The sources live in `core/designsystem-screenshots/src/screenshotTest/` and the 
 - Night Glass (dark) and Ivoire (light) themes.
 - History: sensor and energy charts (1 h to 30 d, kWh per day) read from the hub's history API. It is found automatically at `http://<broker host>:8090` (the history API runs next to Mosquitto); Settings → History service (or `history.url` in the setup QR, `tools/setup-qr.py --history-url`) only overrides that. Away from home, add `<broker host>:8090` to the gateway key's rules once.
 
+## Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) opens update PRs on Monday mornings (Paris time), from [`.github/renovate.json`](.github/renovate.json). It reads `gradle/libs.versions.toml`, the Gradle wrapper, the workflows and the SwiftPM packages in `iosApp/project.yml` (CocoaMQTT). The Dependency Dashboard issue lists everything pending.
+
+Some versions only work as a set, so each set comes in one PR:
+
+- **Kotlin, KSP and Compose Multiplatform**, with JetBrains' multiplatform lifecycle and Navigation 3, and the Compose BOM. KSP must support the Kotlin version, and CMP must support both. `cmp-material3` is the material3 version the CMP Gradle plugin maps to, and `composeBom` the androidx.compose line that CMP's Android artifacts map to.
+- **Room and `sqlite-bundled`.** `sqlite-bundled` (iOS only) is pinned to the androidx.sqlite version that `room-runtime` resolves to; check it with `./gradlew :core:alerts:dependencies`. androidx.sqlite releases more often than Room, so this PR waits for a tick on the Dependency Dashboard: tick it when Room itself has moved.
+- **AndroidX** and **GitHub Actions** each come as one PR. The JDK that `setup-java` installs comes on its own.
+
 ## License
 
 Copyright 2026 Gekkotron. Licensed under the [Apache License 2.0](LICENSE).
