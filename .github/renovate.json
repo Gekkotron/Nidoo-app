@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "timezone": "Europe/Paris",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "packageRules": [
+    {
+      "description": "AndroidX.",
+      "matchPackageNames": [
+        "/^androidx\\./"
+      ],
+      "groupName": "AndroidX"
+    },
+    {
+      "description": "Kotlin, KSP and Compose Multiplatform move together, with JetBrains' multiplatform lifecycle and Navigation 3. The Compose BOM is here too: CMP's Android artifacts map to the androidx.compose line it pins.",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin[:.]/",
+        "/^com\\.google\\.devtools\\.ksp[:.]/",
+        "/^org\\.jetbrains\\.compose[:.]/",
+        "/^org\\.jetbrains\\.androidx\\./",
+        "androidx.compose:compose-bom"
+      ],
+      "groupName": "Kotlin, KSP and Compose Multiplatform",
+      "prBodyNotes": [
+        "Kotlin, KSP and Compose Multiplatform move together: KSP must support the new Kotlin, and CMP must support both. `cmp-material3` is pinned to the material3 version the CMP Gradle plugin maps to, and `composeBom` to the androidx.compose line CMP's Android artifacts map to: check both against the CMP release notes before merging."
+      ]
+    },
+    {
+      "description": "Room and the sqlite-bundled pinned to the androidx.sqlite version Room resolves to (iOS spec, Phase 6C). Behind Dependency Dashboard approval: androidx.sqlite releases more often than Room, and a sqlite-bundled bump without Room would break the pin.",
+      "matchPackageNames": [
+        "/^androidx\\.room[:.]/",
+        "/^androidx\\.sqlite:/"
+      ],
+      "groupName": "Room and sqlite-bundled",
+      "prBodyNotes": [
+        "`sqlite-bundled` must be the androidx.sqlite version `room-runtime` resolves to: check with `./gradlew :core:alerts:dependencies` and set it to that, not to the latest androidx.sqlite."
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "GitHub Actions. The JDK that setup-java installs (java-jdk) is left out, so a JDK bump gets its own PR.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "!java-jdk"
+      ],
+      "groupName": "GitHub Actions"
+    }
+  ]
+}

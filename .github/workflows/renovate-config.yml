@@ -1,0 +1,20 @@
+name: Renovate config
+
+on:
+  pull_request:
+    paths:
+      - .github/renovate.json
+      - .github/workflows/renovate-config.yml
+
+jobs:
+  validate:
+    name: validate Renovate config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      # --strict also fails on options the current Renovate would migrate, so the config stays current.
+      - run: npx --yes --package renovate -- renovate-config-validator --strict
