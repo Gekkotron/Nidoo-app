@@ -48,6 +48,9 @@ data class UiOverride(
     /** Overrides the preset's baked brightness (1..255). Only read when [lightOnPreset] is set and the
      *  light supports brightness; a null keeps the preset's own value. */
     val lightOnBrightness: Int? = null,
+    /** The effect a light is turned on with (one of its `effect_list`, e.g. "solid"), so a strip left on an
+     *  animation comes back steady. Independent of [lightOnPreset]; null keeps whatever effect it had. */
+    val lightOnEffect: String? = null,
     /** Comma-separated °C targets for the climate sheet's quick-set chips (e.g. "19,21,23").
      *  Blank or null = no chips; invalid entries drop silently so a typo cannot break the sheet. */
     val climatePresets: String? = null,
@@ -92,6 +95,20 @@ enum class LightOnPreset(val key: String, val brightness: Int, val color: Hs) {
     companion object {
         fun of(key: String?): LightOnPreset? = key?.let { k -> entries.firstOrNull { it.key == k } }
     }
+}
+
+/**
+ * What turning a light on sends, wherever it is turned on (tile, sheet, room, widget, device controls): the
+ * saved [UiOverride.lightOnPreset] colour and brightness and the [UiOverride.lightOnEffect], each only when the
+ * light can take it; a bare on when nothing is saved. A customised [UiOverride.lightOnBrightness] replaces the
+ * preset's baked brightness.
+ */
+fun lightOnCommand(ui: UiOverride, capabilities: Capabilities): Command.TurnOn {
+    val preset = LightOnPreset.of(ui.lightOnPreset)
+    val color = preset?.color?.takeIf { capabilities.colorModes.isNotEmpty() }
+    val brightness = preset?.let { ui.lightOnBrightness ?: it.brightness }?.takeIf { capabilities.brightness }
+    val effect = ui.lightOnEffect?.takeIf { it in capabilities.effects }
+    return Command.TurnOn(brightness = brightness, color = color, effect = effect)
 }
 
 object ClimatePresets {

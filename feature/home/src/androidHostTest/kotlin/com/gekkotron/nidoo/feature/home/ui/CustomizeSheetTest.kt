@@ -76,6 +76,31 @@ class CustomizeSheetTest {
     }
 
     @Test
+    fun `a light with effects saves the effect it turns on with`() {
+        val strip = testEntity("strip", Kind.LIGHT, "Strip", capabilities = Capabilities(brightness = true, effects = listOf("solid", "breathe")))
+        show(card(strip))
+        compose.onNodeWithText("Turn on with effect").performScrollTo().assertExists()
+        compose.onNodeWithText("Solid").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        assertEquals(listOf(UiOverride(lightOnEffect = "solid")), saved)
+    }
+
+    @Test
+    fun `choosing last effect clears the saved one`() {
+        val strip = testEntity("strip", Kind.LIGHT, "Strip", capabilities = Capabilities(effects = listOf("solid")), ui = UiOverride(lightOnEffect = "solid"))
+        show(card(strip))
+        compose.onNodeWithText("Last effect").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        assertEquals(listOf(UiOverride()), saved)
+    }
+
+    @Test
+    fun `a light without effects offers no on effect`() {
+        show(card(testEntity("lamp", Kind.LIGHT, "Lamp", capabilities = Capabilities(brightness = true, colorModes = setOf("xy")))))
+        compose.onNodeWithText("Turn on with effect").assertDoesNotExist()
+    }
+
+    @Test
     fun `no room writes Unassigned`() {
         show(card(testEntity("lamp", Kind.LIGHT, area = "living")))
         compose.onNodeWithText("No room").performScrollTo().performClick()

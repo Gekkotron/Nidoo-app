@@ -211,6 +211,22 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `tapping a light with a saved on effect turns it on with that effect`() = runTest(dispatcher) {
+        source.entities.value = mapOf(
+            "led" to testEntity(
+                "led", Kind.LIGHT, area = "kitchen",
+                capabilities = Capabilities(brightness = true, colorModes = setOf("xy"), effects = listOf("solid", "breathe")),
+                ui = UiOverride(lightOnEffect = "solid"),
+            ),
+        )
+        source.stateMap.value = mapOf("led" to EntityState("led", StateValue.Light(false, 10, effect = "breathe")))
+        val vm = HomeViewModel(source, allDevices(), dispatcher, preferences = testPreferences())
+        backgroundScope.launch { vm.state.collect {} }
+        vm.tap(vm.state.value.card("led")!!)
+        assertEquals("led" to Command.TurnOn(effect = "solid"), source.sent.last())
+    }
+
+    @Test
     fun `unconfirmed command becomes a NotConfirmed event`() = runTest(dispatcher) {
         val vm = HomeViewModel(source, allDevices(), dispatcher, preferences = testPreferences())
         source.commandFailures.emit(CommandFailure("lamp", Command.Toggle, "timeout"))
