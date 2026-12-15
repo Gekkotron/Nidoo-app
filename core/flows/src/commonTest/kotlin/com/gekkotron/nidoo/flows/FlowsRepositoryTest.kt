@@ -55,6 +55,13 @@ class FlowsRepositoryTest {
             return result
         }
 
+        val renames = mutableListOf<Pair<String, String>>()
+
+        override suspend fun rename(id: String, name: String): Result<Unit> {
+            renames += id to name
+            return result
+        }
+
         override suspend fun switchLabel(label: String, action: LabelAction): Result<LabelSwitchResult> {
             switches += label to action
             return switchResult ?: result.map { LabelSwitchResult(label, action.wire) }
@@ -408,6 +415,32 @@ class FlowsRepositoryTest {
             override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
         }
         assertTrue(repo(bare).setArea("a", "kitchen").isFailure)
+    }
+
+    @Test
+    fun `rename forwards to the client - changes no state - and turns an exception into a failure`() = runTest {
+        val client = FakeClient()
+        val r = repo(client)
+        r.onRetained("a", payload("a"))
+        val before = r.flows.value
+        assertTrue(r.rename("a", "Early").isSuccess)
+        assertEquals(listOf("a" to "Early"), client.renames)
+        assertEquals(before, r.flows.value)
+        client.result = Result.failure(RuntimeException("no"))
+        assertTrue(r.rename("a", "Late").isFailure)
+        val boom = object : FlowsClient {
+            override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
+            override suspend fun rename(id: String, name: String): Result<Unit> = throw IllegalStateException("boom")
+        }
+        assertTrue(repo(boom).rename("a", "Early").isFailure)
+    }
+
+    @Test
+    fun `a client without rename fails it`() = runTest {
+        val bare = object : FlowsClient {
+            override suspend fun setEnabled(id: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        assertTrue(repo(bare).rename("a", "Early").isFailure)
     }
 
     private val catalogDoc =

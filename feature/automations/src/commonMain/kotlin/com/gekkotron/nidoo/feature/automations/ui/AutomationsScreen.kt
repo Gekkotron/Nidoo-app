@@ -102,6 +102,7 @@ fun AutomationsScreen(
     onLabelPicked: (String) -> Unit = {},
     onLabelTurnedAll: (String, Boolean) -> Unit = { _, _ -> },
     onEditLabels: (String) -> Unit = {},
+    onEditorName: (String) -> Unit = {},
     onLabelEditorToggled: (String) -> Unit = {},
     onLabelEditorDismissed: () -> Unit = {},
     onLabelEditorSave: () -> Unit = {},
@@ -177,7 +178,7 @@ fun AutomationsScreen(
                 ) { items(state.rows, key = { it.id }) { row -> AutomationTile(row, onToggle, onRoomMenu, onEditLabels) } }
             }
             state.editor?.let { editor ->
-                AlarmEditorSheet(editor, onEditorTime, onEditorDayToggled, onEditorDismissed, onEditorSave)
+                AlarmEditorSheet(editor, onEditorTime, onEditorDayToggled, onEditorDismissed, onEditorSave, onEditorName)
             }
             state.labelEditor?.let { editor ->
                 LabelEditorSheet(editor, onLabelEditorToggled, onLabelEditorDismissed, onLabelEditorSave)

@@ -246,6 +246,12 @@ class FlowsRepository(
     }.await()
 
     /**
+     * Renames flow [id]. Changes no state: the new name arrives through the retained payload. Lives in the repository's
+     * scope like [run].
+     */
+    suspend fun rename(id: String, name: String): Result<Unit> = inScope { client.rename(id, name) }
+
+    /**
      * Files flow [id] under room [area] (null for none). Changes no state: the flow arrives again through its retained
      * payload. Lives in the repository's scope like [run].
      */

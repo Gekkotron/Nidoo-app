@@ -34,6 +34,13 @@ class DemoFlowsClient(
         publish(flow(id).copy(enabled = enabled))
     }
 
+    /** Like the hub: the name is trimmed, and a blank one is refused. */
+    override suspend fun rename(id: String, name: String): Result<Unit> = runCatching {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) throw FlowsHttpError(422)
+        publish(flow(id).copy(name = trimmed))
+    }
+
     /** The demo house has no area list to check against, so any room id (or none) is taken as is. */
     override suspend fun setArea(id: String, area: String?): Result<Unit> = runCatching {
         publish(flow(id).copy(area = area))

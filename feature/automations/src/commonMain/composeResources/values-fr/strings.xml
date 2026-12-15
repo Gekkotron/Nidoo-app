@@ -18,6 +18,9 @@
     <string name="wake_up_pick_a_day">Choisissez au moins un jour</string>
     <string name="wake_up_save_failed">Impossible d'enregistrer le réveil</string>
     <string name="wake_up_hub_outdated">Mettez à jour votre hub Nidoo pour modifier les réveils depuis l'app</string>
+    <string name="wake_up_name">Nom</string>
+    <string name="wake_up_name_required">Saisissez un nom</string>
+    <string name="wake_up_rename_hub_outdated">Mettez à jour votre hub Nidoo pour renommer les réveils depuis l'app</string>
     <string name="labels_filter_all">Toutes les étiquettes</string>
     <string name="labels_needs_two">Il faut deux étiquettes</string>
     <string name="labels_turn_all_on">Tout activer</string>

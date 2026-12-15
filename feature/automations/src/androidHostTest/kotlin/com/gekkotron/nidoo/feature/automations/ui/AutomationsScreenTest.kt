@@ -23,7 +23,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gekkotron.nidoo.designsystem.NidooBackground
 import com.gekkotron.nidoo.designsystem.NidooTheme
@@ -61,6 +63,7 @@ import com.gekkotron.nidoo.feature.automations.resources.rooms_move_action
 import com.gekkotron.nidoo.feature.automations.resources.rooms_none
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_body
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_title
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_name_required
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_pick_a_day
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_unreadable
@@ -93,6 +96,7 @@ class AutomationsScreenTest {
     private val sections = mutableListOf<RoutineSection>()
     private val tapped = mutableListOf<String>()
     private val dayToggles = mutableListOf<Int>()
+    private val names = mutableListOf<String>()
     private var saves = 0
 
     private val chips = listOf(AutomationChip.All, AutomationChip.Room("living", "Living room"), AutomationChip.Unassigned)
@@ -156,6 +160,7 @@ class AutomationsScreenTest {
                     onAlarmTapped = { tapped += it },
                     onEditorTime = { _, _ -> },
                     onEditorDayToggled = { dayToggles += it },
+                    onEditorName = { names += it },
                     onEditorDismissed = {},
                     onEditorSave = { saves++ },
                     onLabelSelected = { labelSelections += it },
@@ -231,6 +236,22 @@ class AutomationsScreenTest {
         assertEquals(listOf(6), dayToggles)
         compose.onNodeWithTag("alarm_save").assertIsEnabled().performClick()
         assertEquals(1, saves)
+    }
+
+    @Test
+    fun `the editor sheet shows the name in a field and reports an edit`() {
+        val editor = AlarmEditor("w1", "Weekdays", 7, 5, setOf(1, 2, 3, 4, 5))
+        show(state(section = RoutineSection.WakeUp, alarms = alarms, editor = editor))
+        compose.onNodeWithTag("alarm_name").assertTextContains("Weekdays").performTextReplacement("Gym")
+        assertEquals(listOf("Gym"), names)
+    }
+
+    @Test
+    fun `a blank name disables save and says why`() {
+        val editor = AlarmEditor("w1", "", 7, 5, setOf(1), originalName = "Weekdays")
+        show(state(section = RoutineSection.WakeUp, alarms = alarms, editor = editor))
+        compose.onNodeWithTag("alarm_save").assertIsNotEnabled()
+        compose.onNodeWithText(text(Res.string.wake_up_name_required)).assertExists()
     }
 
     @Test

@@ -18,6 +18,9 @@
     <string name="wake_up_pick_a_day">Pick at least one day</string>
     <string name="wake_up_save_failed">Could not save the alarm</string>
     <string name="wake_up_hub_outdated">Update your Nidoo hub to change alarms from the app</string>
+    <string name="wake_up_name">Name</string>
+    <string name="wake_up_name_required">Enter a name</string>
+    <string name="wake_up_rename_hub_outdated">Update your Nidoo hub to rename alarms from the app</string>
     <string name="labels_filter_all">All labels</string>
     <string name="labels_needs_two">Needs two labels</string>
     <string name="labels_turn_all_on">Turn all on</string>
