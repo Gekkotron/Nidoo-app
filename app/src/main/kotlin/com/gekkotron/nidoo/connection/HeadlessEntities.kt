@@ -77,6 +77,8 @@ class HeadlessEntities(
     /** Settling needs live traffic then a 2 s quiet window that each new replayed topic restarts: about 4 s on a small house. */
     private val settleBudget: Duration = 6.seconds,
     private val confirmBudget: Duration = 7.seconds,
+    /** How long a bare light "on" waits for the light's saved on-state when the cache did not hold the light. */
+    private val overrideBudget: Duration = 1.seconds,
     /** The most closing a session's connection may take; past it the connection is abandoned. Part of a limited send's total. */
     private val closeBudget: Duration = 1.seconds,
     /** Step timings of a send, for reading the lag off a phone's log. */
@@ -116,7 +118,7 @@ class HeadlessEntities(
         }
         val session = coroutineScope {
             val job = async {
-                session(save = true) { source, history ->
+                session(save = true) { source, history, _ ->
                     awaitLiveOrSettled(source, ids)
                     withTimeoutOrNull(settleBudget) { source.hasSettled.first { it } }
                     val states = source.states().first()
@@ -199,7 +201,7 @@ class HeadlessEntities(
     private suspend fun headlessSend(id: String, command: Command, started: TimeMark, claim: suspend () -> Boolean): Session<SendResult> {
         // A tap never waits behind a refresh: the refresh gives the session up and is run again later.
         refreshing.forEach { it.takeOver() }
-        return session(save = true) { source, history ->
+        return session(save = true) { source, history, cached ->
             log("widget send $id: connected +${started.ms()}ms")
             if (withTimeoutOrNull(waitBudget) { source.entities.first { id in it } } == null) return@session SendResult.NotConfirmed
             // An entity with an availability topic is unavailable until that topic is heard (Zigbee2MQTT: the retained
@@ -207,6 +209,7 @@ class HeadlessEntities(
             withTimeoutOrNull(waitBudget) {
                 combine(source.states(), source.hasSettled) { states, settled -> settled || states[id]?.available == true }.first { it }
             }
+            if (id !in cached) awaitSavedOnState(source, id, command, started)
             // Sent at once, not after discovery settles (seconds on a house whose states are not retained): listening
             // first is enough, since the store never takes a late retained replay of the old value as the answer.
             source.subscribeStatesNow()
@@ -225,7 +228,7 @@ class HeadlessEntities(
     override suspend fun catalog(): CatalogResult {
         live()?.let { return CatalogResult.Ok(it.entities.value.values.toList(), it.areas.value) }
         // Offline is fine here: the cache restored into the source still lists the house (spec §2.1).
-        val session = session(save = false, allowOffline = true) { source, _ ->
+        val session = session(save = false, allowOffline = true) { source, _, _ ->
             withTimeoutOrNull(waitBudget) { source.hasSettled.first { it } }
             CatalogResult.Ok(source.entities.value.values.toList(), source.areas.value)
         }
@@ -246,6 +249,21 @@ class HeadlessEntities(
                 settled || ids.all { id -> states[id]?.let { !it.stale && it.lastUpdate != null } == true }
             }.first { it }
         }
+    }
+
+    /**
+     * A bare light "on" is built from the light's saved on-state, its retained `nidoo/ui/<id>` override: a topic of its
+     * own, which the broker does not promise to replay before the config. A light the cache held already has it (or
+     * has nothing saved); one it did not hold waits up to [overrideBudget] for the override to say how to turn on, or
+     * for discovery to settle (nothing is saved). Past the budget it goes out as it is.
+     */
+    private suspend fun awaitSavedOnState(source: MqttDiscoverySource, id: String, command: Command, started: TimeMark) {
+        if (command != Command.TurnOn() || source.entities.value[id]?.kind != Kind.LIGHT) return
+        val known = withTimeoutOrNull(overrideBudget) {
+            combine(source.entities, source.hasSettled) { entities, settled -> settled || asTileWould(entities[id], command) != command }
+                .first { it }
+        }
+        log("widget send $id: saved on-state ${if (known == null) "not heard" else "known"} +${started.ms()}ms")
     }
 
     /**
@@ -301,7 +319,12 @@ class HeadlessEntities(
         }
     }
 
-    private suspend fun <T> session(save: Boolean, allowOffline: Boolean = false, block: suspend (MqttDiscoverySource, Boolean) -> T): Session<T> =
+    /** Runs [block] with the session's source, whether history is on, and the ids the cache restored before connecting. */
+    private suspend fun <T> session(
+        save: Boolean,
+        allowOffline: Boolean = false,
+        block: suspend (MqttDiscoverySource, Boolean, Set<String>) -> T,
+    ): Session<T> =
         mutex.withLock {
             withContext(context) {
                 val state = profile()
@@ -314,6 +337,7 @@ class HeadlessEntities(
                     val source = sources(transport, scope, ready.profile.prefix)
                     val key = (ready.profile as? ConnectionProfile.Direct)?.cacheKey()
                     if (key != null) source.restore(cache.load(key))
+                    val cached = source.entities.value.keys
                     // Read off the phone's log: whether, and how soon, the session heard the house's state topics.
                     val opened = TimeSource.Monotonic.markNow()
                     val heard = AtomicBoolean(false)
@@ -332,7 +356,7 @@ class HeadlessEntities(
                         else -> Failure.OFFLINE
                     }
                     if (failure != null && !(allowOffline && failure == Failure.OFFLINE)) return@withContext Session.Failed(failure)
-                    val value = block(source, historyEnabled(ready.profile))
+                    val value = block(source, historyEnabled(ready.profile), cached)
                     if (failure == null && !heard.get()) log("widget session: no live state")
                     // Only a settled journal is complete; a partial one would shrink the house the app shows at cold start.
                     if (save && key != null && failure == null && source.hasSettled.value && !foreground()) {
