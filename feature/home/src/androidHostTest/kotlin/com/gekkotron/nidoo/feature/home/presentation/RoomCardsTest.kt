@@ -13,6 +13,7 @@ import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import com.gekkotron.nidoo.model.UiOverride
+import com.gekkotron.nidoo.model.lightOnCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

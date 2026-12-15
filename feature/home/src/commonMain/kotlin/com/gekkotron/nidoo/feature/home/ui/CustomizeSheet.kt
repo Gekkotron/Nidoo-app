@@ -45,6 +45,7 @@ import com.gekkotron.nidoo.designsystem.icons.FavoriteStar
 import com.gekkotron.nidoo.feature.home.resources.*
 import com.gekkotron.nidoo.feature.home.presentation.AreaNames
 import com.gekkotron.nidoo.feature.home.presentation.CardUi
+import com.gekkotron.nidoo.feature.home.presentation.EffectNames
 import com.gekkotron.nidoo.feature.home.presentation.HomeUiBuilder
 import com.gekkotron.nidoo.feature.home.presentation.OverrideDraft
 import com.gekkotron.nidoo.model.Area
@@ -90,11 +91,12 @@ internal fun CustomizeSheet(
     var showAs by rememberSaveable(card.id) { mutableStateOf(start.showAs) }
     var lightOnPreset by rememberSaveable(card.id) { mutableStateOf(start.lightOnPreset) }
     var lightOnBrightness by rememberSaveable(card.id) { mutableStateOf(start.lightOnBrightness) }
+    var lightOnEffect by rememberSaveable(card.id) { mutableStateOf(start.lightOnEffect) }
     var climatePresets by rememberSaveable(card.id) { mutableStateOf(start.climatePresets) }
     // Rooms typed here stay local to the draft; Save publishes them (spec §5.2), so dismissing without
     // saving never declares a room nobody asked to keep.
     var newRooms by remember(card.id) { mutableStateOf(emptyList<Area>()) }
-    val draft = OverrideDraft(name, areaId, favorite, hidden, order, cardStyle, energyRole, energyInvert, securityHidden, homePinned, securityAction, securityAsk, showAs = showAs, lightOnPreset = lightOnPreset, lightOnBrightness = lightOnBrightness, climatePresets = climatePresets)
+    val draft = OverrideDraft(name, areaId, favorite, hidden, order, cardStyle, energyRole, energyInvert, securityHidden, homePinned, securityAction, securityAsk, showAs = showAs, lightOnPreset = lightOnPreset, lightOnBrightness = lightOnBrightness, lightOnEffect = lightOnEffect, climatePresets = climatePresets)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -193,6 +195,24 @@ internal fun CustomizeSheet(
                         onValueChangeFinished = { lightOnBrightness = slider.roundToInt() },
                         label = stringResource(Res.string.customize_light_on_brightness),
                     )
+                }
+            }
+            // A strip left on an animation comes back steady when "solid" is picked here.
+            if (card.kind == Kind.LIGHT && card.capabilities.effects.isNotEmpty()) {
+                Text(stringResource(Res.string.customize_light_on_effect), style = NidooTheme.type.label)
+                ChipRow {
+                    FilterChip(
+                        selected = lightOnEffect == null,
+                        onClick = { lightOnEffect = null },
+                        label = { Text(stringResource(Res.string.customize_light_on_effect_keep)) },
+                    )
+                    card.capabilities.effects.forEach { effect ->
+                        FilterChip(
+                            selected = lightOnEffect == effect,
+                            onClick = { lightOnEffect = effect },
+                            label = { Text(EffectNames.label(effect)) },
+                        )
+                    }
                 }
             }
             if (card.kind == Kind.CLIMATE) {

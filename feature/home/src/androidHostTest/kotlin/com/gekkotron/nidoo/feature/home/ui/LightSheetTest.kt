@@ -12,6 +12,9 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,10 +33,12 @@ import com.gekkotron.nidoo.feature.home.presentation.RoomFilter
 import com.gekkotron.nidoo.feature.home.testEntity
 import com.gekkotron.nidoo.model.Capabilities
 import com.gekkotron.nidoo.model.Command
+import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
 import com.gekkotron.nidoo.model.Hs
 import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
+import com.gekkotron.nidoo.model.UiOverride
 import com.gekkotron.nidoo.transport.LinkState
 import com.gekkotron.nidoo.transport.TransportMode
 import org.junit.Rule
@@ -66,7 +71,7 @@ class LightSheetTest {
         "lamp" to EntityState("lamp", StateValue.Light(true, 200)),
     )
 
-    private fun show() = compose.setContent {
+    private fun show(entities: Map<String, Entity> = this.entities, states: Map<String, EntityState> = this.states) = compose.setContent {
         NidooTheme(ThemeChoice.NIGHT_GLASS) {
             HomeScreen(
                 state = HomeUiBuilder.build(entities, states, emptyList(), RoomFilter.All, LinkState.Connected(TransportMode.DEMO), Locale.US),
@@ -93,6 +98,16 @@ class LightSheetTest {
         compose.onNodeWithTag("card-strip").performTouchInput { longClick() }
         compose.onNodeWithText("Effect speed").performScrollTo().assertExists()
         compose.onNodeWithText("38").assertExists()
+    }
+
+    @Test
+    fun `the power switch turns the light on with its saved on effect`() {
+        val solid = entities + ("strip" to entities.getValue("strip").copy(ui = UiOverride(lightOnEffect = "solid")))
+        val off = states + ("strip" to EntityState("strip", StateValue.Light(false, 120, "fire_1d", Hs(208.0, 0.78))))
+        show(solid, off)
+        compose.onNodeWithTag("card-strip").performTouchInput { longClick() }
+        compose.onNode(isToggleable() and hasAnySibling(hasText("Power"))).performClick()
+        assertEquals(listOf<Pair<String, Command>>("strip" to Command.TurnOn(effect = "solid")), sends.toList())
     }
 
     @Test

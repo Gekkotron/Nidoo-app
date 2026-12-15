@@ -30,6 +30,8 @@ data class OverrideDraft(
     val lightOnPreset: String? = null,
     /** Overrides the preset's baked brightness (1..255); null keeps the preset default. */
     val lightOnBrightness: Int? = null,
+    /** The effect the light turns on with (one of its effects), or null to keep the one it had. */
+    val lightOnEffect: String? = null,
     /** Raw text for the climate quick-target chips; parsed by [com.gekkotron.nidoo.model.ClimatePresets.parse]. */
     val climatePresets: String = "",
 ) {
@@ -61,6 +63,7 @@ data class OverrideDraft(
             showAs = showAs,
             lightOnPreset = lightOnPreset?.takeIf { LightOnPreset.of(it) != null },
             lightOnBrightness = lightOnBrightness?.takeIf { lightOnPreset != null && it in 1..255 },
+            lightOnEffect = lightOnEffect?.takeIf { it.isNotBlank() },
             climatePresets = climatePresets.trim().takeIf { it.isNotEmpty() },
         )
     }
@@ -84,6 +87,7 @@ data class OverrideDraft(
             showAs = card.ui.showAs,
             lightOnPreset = card.ui.lightOnPreset,
             lightOnBrightness = card.ui.lightOnBrightness,
+            lightOnEffect = card.ui.lightOnEffect,
             climatePresets = card.ui.climatePresets.orEmpty(),
         )
     }

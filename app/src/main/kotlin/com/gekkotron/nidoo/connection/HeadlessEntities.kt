@@ -13,8 +13,11 @@ import com.gekkotron.nidoo.feature.widget.SendResult
 import com.gekkotron.nidoo.feature.widget.WidgetEntities
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.CommandResult
+import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
+import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
+import com.gekkotron.nidoo.model.lightOnCommand
 import com.gekkotron.nidoo.source.EntitySource
 import com.gekkotron.nidoo.source.MqttDiscoverySource
 import com.gekkotron.nidoo.transport.LinkState
@@ -245,6 +248,13 @@ class HeadlessEntities(
         }
     }
 
+    /**
+     * A bare "on" from a widget tile or a device control turns a light on the way its Home tile would: with its saved
+     * on-state (colour, brightness, effect). Any other command, or a light with nothing saved, goes out as it is.
+     */
+    private fun asTileWould(entity: Entity?, command: Command): Command =
+        if (command == Command.TurnOn() && entity?.kind == Kind.LIGHT) lightOnCommand(entity.ui, entity.capabilities) else command
+
     /** Sends, then waits for the tracker to confirm (a state echo) or to report a failure. */
     private suspend fun sendOn(
         source: EntitySource,
@@ -263,7 +273,7 @@ class HeadlessEntities(
         try {
             val sentAt = source.states().first()[id]?.lastUpdate
             if (!claim()) return@coroutineScope SendResult.NotSent
-            val sent = source.send(id, command)
+            val sent = source.send(id, asTileWould(source.entities.value[id], command))
             if (sent is CommandResult.Rejected) {
                 // Nothing went out: the reason is what tells a refused send apart from an unanswered one on the phone.
                 log("widget send $id: rejected (${sent.reason})")

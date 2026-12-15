@@ -54,6 +54,7 @@ import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.Hs
 import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
+import com.gekkotron.nidoo.model.lightOnCommand
 import kotlin.math.roundToInt
 
 /** Quiet time after the last +/- tap before the setpoint goes out: a burst of taps sends one command. */
@@ -138,7 +139,7 @@ private fun LightControls(card: CardUi, onSend: (String, Command) -> Unit) {
     val send: (Command) -> Unit = { onSend(card.id, it) }
     Row(Modifier.fillMaxWidth().heightIn(min = NidooDimens.minTouch), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.sheet_power), Modifier.weight(1f))
-        Switch(checked = light?.on == true, onCheckedChange = { send(if (it) Command.TurnOn() else Command.TurnOff) })
+        Switch(checked = light?.on == true, onCheckedChange = { send(if (it) lightOnCommand(card.ui, card.capabilities) else Command.TurnOff) })
     }
     if (card.capabilities.brightness) {
         val slider = rememberSliderValue((light?.brightness ?: 255).toFloat())

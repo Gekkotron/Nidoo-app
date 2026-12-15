@@ -2,18 +2,16 @@ package com.gekkotron.nidoo.feature.home.presentation
 
 import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.model.Area
-import com.gekkotron.nidoo.model.Capabilities
 import com.gekkotron.nidoo.model.Command
 import com.gekkotron.nidoo.model.CoverState
 import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
 import com.gekkotron.nidoo.model.HUB_GROUP_DEVICE_ID
 import com.gekkotron.nidoo.model.Kind
-import com.gekkotron.nidoo.model.LightOnPreset
 import com.gekkotron.nidoo.model.Placement
 import com.gekkotron.nidoo.model.StateValue
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
-import com.gekkotron.nidoo.model.UiOverride
+import com.gekkotron.nidoo.model.lightOnCommand
 import com.gekkotron.nidoo.format.FormatLocale
 
 /** One device a whole-room button acts on. For a shutter, [on] means "not closed" (rooms design §6.3). */
@@ -54,15 +52,6 @@ data class RoomCardUi(
                 else -> null
             }
         }
-}
-
-/** A light with a saved on-state preset turns on at that colour/brightness; otherwise plain on.
- *  A customised [UiOverride.lightOnBrightness] replaces the preset's baked brightness. */
-internal fun lightOnCommand(ui: UiOverride, capabilities: Capabilities): Command.TurnOn {
-    val preset = LightOnPreset.of(ui.lightOnPreset) ?: return Command.TurnOn()
-    val color = preset.color.takeIf { capabilities.colorModes.isNotEmpty() }
-    val brightness = (ui.lightOnBrightness ?: preset.brightness).takeIf { capabilities.brightness }
-    return Command.TurnOn(brightness = brightness, color = color)
 }
 
 /** The Rooms view's cards (rooms design §6.2), from the entities Home shows. */

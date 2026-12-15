@@ -215,6 +215,8 @@
     <string name="customize_light_on_green">Vert</string>
     <string name="customize_light_on_blue">Bleu</string>
     <string name="customize_light_on_brightness">Luminosité</string>
+    <string name="customize_light_on_effect">Allumer avec l'effet</string>
+    <string name="customize_light_on_effect_keep">Dernier effet</string>
     <string name="customize_climate_presets">Raccourcis consigne (°C)</string>
     <string name="customize_climate_presets_hint">Séparés par des virgules, ex. 19, 21, 23. Jusqu'à 6 raccourcis.</string>
     <string name="home_voice_cd">Dis une commande</string>

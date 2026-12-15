@@ -19,6 +19,7 @@ import com.gekkotron.nidoo.model.CommandResult
 import com.gekkotron.nidoo.model.Device
 import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.EntityState
+import com.gekkotron.nidoo.model.Hs
 import com.gekkotron.nidoo.model.Kind
 import com.gekkotron.nidoo.model.StateValue
 import com.gekkotron.nidoo.model.UiOverride
@@ -495,6 +496,44 @@ class HeadlessEntitiesTest {
         assertEquals(listOf(0), publishedAtHook)
     }
 
+    private fun led(ui: UiOverride) = Entity(
+        "led", null, "Strip", Kind.LIGHT, null, null, null,
+        Capabilities(brightness = true, colorModes = setOf("xy"), effects = listOf("solid", "breathe")), NoBindings, ui = ui,
+    )
+
+    @Test
+    fun turning_a_light_on_sends_its_on_preset_and_effect() = runTest {
+        val live = FakeLiveSource(led(UiOverride(lightOnPreset = "warm", lightOnEffect = "solid")))
+        val h = harness(live = live)
+        h.entities.send("led", Command.TurnOn(), tap)
+        assertEquals(listOf(Command.TurnOn(brightness = 200, color = Hs(30.0, 0.3), effect = "solid")), live.sent)
+    }
+
+    @Test
+    fun turning_a_light_on_without_an_on_preset_stays_a_bare_on() = runTest {
+        val live = FakeLiveSource(led(UiOverride()))
+        val h = harness(live = live)
+        h.entities.send("led", Command.TurnOn(), tap)
+        assertEquals(listOf(Command.TurnOn()), live.sent)
+    }
+
+    @Test
+    fun a_turn_on_that_already_says_what_to_do_is_sent_as_is() = runTest {
+        val live = FakeLiveSource(led(UiOverride(lightOnEffect = "solid")))
+        val h = harness(live = live)
+        h.entities.send("led", Command.TurnOn(brightness = 40), tap)
+        h.entities.send("led", Command.TurnOff, tap)
+        assertEquals(listOf(Command.TurnOn(brightness = 40), Command.TurnOff), live.sent)
+    }
+
+    @Test
+    fun turning_a_switch_on_ignores_light_presets() = runTest {
+        val live = FakeLiveSource(entity(switchId).copy(ui = UiOverride(lightOnEffect = "solid")))
+        val h = harness(live = live)
+        h.entities.send(switchId, Command.TurnOn(), tap)
+        assertEquals(listOf(Command.TurnOn()), live.sent)
+    }
+
     @Test
     fun a_live_send_runs_the_hook() = runTest {
         val h = harness(live = FakeLiveSource(entity(switchId)))
@@ -681,7 +720,11 @@ class HeadlessEntitiesTest {
         override val commandFailures: SharedFlow<CommandFailure> = MutableSharedFlow()
         private val states = mapOf(entity.uniqueId to EntityState(entity.uniqueId, StateValue.OnOff(true), lastUpdate = Instant.EPOCH.toKotlinInstant()))
         override fun states(): Flow<Map<String, EntityState>> = flowOf(states)
-        override suspend fun send(uniqueId: String, command: Command): CommandResult = send()
+        val sent = mutableListOf<Command>()
+        override suspend fun send(uniqueId: String, command: Command): CommandResult {
+            sent += command
+            return send()
+        }
         override suspend fun setOverride(uniqueId: String, override: UiOverride) {}
         override suspend fun setAreas(areas: List<Area>) {}
     }

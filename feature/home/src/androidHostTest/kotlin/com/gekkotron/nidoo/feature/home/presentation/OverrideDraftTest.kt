@@ -2,6 +2,7 @@ package com.gekkotron.nidoo.feature.home.presentation
 
 import com.gekkotron.nidoo.feature.home.testEntity
 import com.gekkotron.nidoo.model.Area
+import com.gekkotron.nidoo.model.Capabilities
 import com.gekkotron.nidoo.model.EnergyRole
 import com.gekkotron.nidoo.model.Entity
 import com.gekkotron.nidoo.model.Kind
@@ -138,5 +139,20 @@ class OverrideDraftTest {
         val c = card(action)
         val draft = OverrideDraft.from(c).copy(showAs = "light", securityAction = false)
         assertEquals(UiOverride(showAs = "light"), draft.applyTo(c))
+    }
+
+    @Test
+    fun `the on effect is read from and written back to the override, with or without a colour preset`() {
+        val led = testEntity("led", Kind.LIGHT, "Strip", capabilities = Capabilities(effects = listOf("solid", "breathe")), ui = UiOverride(lightOnEffect = "solid"))
+        val c = card(led)
+        assertEquals("solid", OverrideDraft.from(c).lightOnEffect)
+        assertEquals(UiOverride(lightOnEffect = "breathe"), OverrideDraft.from(c).copy(lightOnEffect = "breathe").applyTo(c))
+        assertEquals(UiOverride(), OverrideDraft.from(c).copy(lightOnEffect = null).applyTo(c))
+    }
+
+    @Test
+    fun `a blank on effect is not written`() {
+        val c = card(testEntity("led", Kind.LIGHT, "Strip", capabilities = Capabilities(effects = listOf("solid"))))
+        assertEquals(UiOverride(), OverrideDraft.from(c).copy(lightOnEffect = " ").applyTo(c))
     }
 }
