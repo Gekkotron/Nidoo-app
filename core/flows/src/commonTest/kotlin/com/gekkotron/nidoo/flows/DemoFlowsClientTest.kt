@@ -6,6 +6,7 @@ import com.gekkotron.nidoo.transport.testing.FakeMqttTransport
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -51,6 +52,23 @@ class DemoFlowsClientTest {
         published.clear()
         assertEquals(422, assertIs<FlowsHttpError>(client.rename("heat", "   ").exceptionOrNull()).status)
         assertTrue(published.isEmpty())
+    }
+
+    @Test
+    fun `rename refuses an overlong name like the hub - counting characters after the trim`() = runTest {
+        val longest = "é".repeat(FLOW_NAME_MAX_LENGTH)
+        assertTrue(client.rename("heat", " $longest ").isSuccess)
+        assertEquals(longest, publishedFlow("heat").name)
+        published.clear()
+        assertEquals(422, assertIs<FlowsHttpError>(client.rename("heat", longest + "e").exceptionOrNull()).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test
+    fun `a name's length counts code points - so an emoji is one character`() {
+        assertFalse(isFlowNameTooLong("🌅".repeat(FLOW_NAME_MAX_LENGTH)))
+        assertTrue(isFlowNameTooLong("🌅".repeat(FLOW_NAME_MAX_LENGTH + 1)))
+        assertFalse(isFlowNameTooLong("  " + "a".repeat(FLOW_NAME_MAX_LENGTH) + "  "))
     }
 
     @Test

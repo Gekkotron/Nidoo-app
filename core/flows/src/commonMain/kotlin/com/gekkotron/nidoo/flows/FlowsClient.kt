@@ -31,6 +31,18 @@ interface FlowsClient {
         Result.failure(UnsupportedOperationException("switchLabel"))
 }
 
+/**
+ * The longest flow name the hub takes, in characters (code points) after the trim; a longer one is a `422`. It is the
+ * hub's cap on ambiance names, so both kinds of name read the same.
+ */
+const val FLOW_NAME_MAX_LENGTH = 60
+
+/** Whether [name], trimmed, is longer than [FLOW_NAME_MAX_LENGTH] characters; a surrogate pair is one character. */
+fun isFlowNameTooLong(name: String): Boolean {
+    val trimmed = name.trim()
+    return trimmed.length - trimmed.count { it.isLowSurrogate() } > FLOW_NAME_MAX_LENGTH
+}
+
 /** Sends every call to the client [pick] returns at that moment (the demo's or the hub's). */
 class RoutingFlowsClient(private val pick: suspend () -> FlowsClient) : FlowsClient {
     override suspend fun setEnabled(id: String, enabled: Boolean) = pick().setEnabled(id, enabled)
