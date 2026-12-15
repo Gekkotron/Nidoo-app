@@ -9,6 +9,7 @@ import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowsClient
 import com.gekkotron.nidoo.flows.FlowsHttpError
@@ -56,6 +57,14 @@ private class FakeFlowsClient : FlowsClient {
     override suspend fun setWakeUp(id: String, hour: Int, minute: Int, days: List<Int>): Result<Unit> {
         wakeUps += listOf(id, hour, minute, days)
         return wakeUpGate?.await() ?: wakeUpResult
+    }
+
+    val renames = mutableListOf<Pair<String, String>>()
+    var renameResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun rename(id: String, name: String): Result<Unit> {
+        renames += id to name
+        return renameResult
     }
 
     val labelWrites = mutableListOf<Pair<String, List<String>>>()
@@ -413,6 +422,88 @@ class AutomationsViewModelTest {
         client.wakeUpResult = Result.failure(RuntimeException("boom"))
         vm.onEditorSave()
         assertEquals(Res.string.wake_up_save_failed, vm.state.value.editor!!.error)
+    }
+
+    @Test
+    fun `a renamed alarm is retimed then renamed under its trimmed name and the editor closes`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("  Gym days ")
+        assertEquals("  Gym days ", vm.state.value.editor!!.name)
+        vm.onEditorSave()
+        assertEquals(listOf<List<Any>>(listOf("w", 7, 30, listOf(1, 2, 3, 4, 5))), client.wakeUps)
+        assertEquals(listOf("w" to "Gym days"), client.renames)
+        assertNull(vm.state.value.editor)
+    }
+
+    @Test
+    fun `an unchanged name - even padded - sends no rename`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName(" Weekdays ")
+        vm.onEditorSave()
+        assertEquals(1, client.wakeUps.size)
+        assertTrue(client.renames.isEmpty())
+        assertNull(vm.state.value.editor)
+    }
+
+    @Test
+    fun `a blank name disables save`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("   ")
+        assertFalse(vm.state.value.editor!!.canSave)
+        vm.onEditorSave()
+        assertTrue(client.wakeUps.isEmpty())
+        assertTrue(client.renames.isEmpty())
+    }
+
+    @Test
+    fun `a failed retime sends no rename`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("Gym")
+        client.wakeUpResult = Result.failure(FlowsHttpError(422))
+        vm.onEditorSave()
+        assertTrue(client.renames.isEmpty())
+        assertEquals(Res.string.wake_up_save_failed, vm.state.value.editor!!.error)
+    }
+
+    @Test
+    fun `a hub without the rename route keeps the editor with rename hub outdated`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("Gym")
+        client.renameResult = Result.failure(FlowsHttpError(404))
+        vm.onEditorSave()
+        val e = vm.state.value.editor!!
+        assertEquals(1, client.wakeUps.size)
+        assertEquals(Res.string.wake_up_rename_hub_outdated, e.error)
+        assertEquals("Gym", e.name)
+        assertFalse(e.saving)
+        client.renameResult = Result.failure(FlowsHttpError(422))
+        vm.onEditorSave()
+        assertEquals(Res.string.wake_up_save_failed, vm.state.value.editor!!.error)
+    }
+
+    @Test
+    fun `typing a name clears the error but not while saving`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        client.wakeUpResult = Result.failure(FlowsHttpError(422))
+        vm.onEditorSave()
+        vm.onEditorName("Gym")
+        assertNull(vm.state.value.editor!!.error)
+        client.wakeUpGate = CompletableDeferred()
+        vm.onEditorSave()
+        vm.onEditorName("Other")
+        assertEquals("Gym", vm.state.value.editor!!.name)
     }
 
     @Test

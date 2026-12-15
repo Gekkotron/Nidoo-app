@@ -121,7 +121,10 @@ data class AlarmRow(
     val toggleEnabled: Boolean,
 )
 
-/** What the edit sheet shows; a copy taken when the row was tapped. [days] is 0 = Sunday .. 6 = Saturday. */
+/**
+ * What the edit sheet shows; a copy taken when the row was tapped. [days] is 0 = Sunday .. 6 = Saturday. [name] is the
+ * field as typed; [originalName] is the alarm's name when the sheet opened, so Save renames only when it changed.
+ */
 data class AlarmEditor(
     val id: String,
     val name: String,
@@ -130,8 +133,12 @@ data class AlarmEditor(
     val days: Set<Int>,
     val saving: Boolean = false,
     val error: StringResource? = null,
+    val originalName: String = name,
 ) {
-    val canSave get() = days.isNotEmpty() && !saving
+    val canSave get() = days.isNotEmpty() && name.isNotBlank() && !saving
+
+    /** The trimmed name to send, or null when it is the one the alarm already has. */
+    val renameTo get() = name.trim().takeIf { it != originalName }
 }
 
 data class AutomationsUiState(

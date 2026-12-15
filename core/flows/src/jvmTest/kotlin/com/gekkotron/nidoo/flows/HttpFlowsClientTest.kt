@@ -170,4 +170,22 @@ class HttpFlowsClientTest {
         answer = HttpPostResult.Response(422, emptyMap())
         assertEquals(422, (client().setArea("heat", "ghost").exceptionOrNull() as FlowsHttpError).status)
     }
+
+    @Test
+    fun `rename posts the new name to the flow's name route`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(200, emptyMap(), """{"id":"wake-up-1"}""")
+        assertTrue(client().rename("wake-up-1", "Weekdays \"early\"").isSuccess)
+        assertEquals(
+            "http://192.168.1.91:8081/api/v1/flows/wake-up-1/name" to """{"name":"Weekdays \"early\""}""",
+            posts.single(),
+        )
+    }
+
+    @Test
+    fun `rename answered 404 or 422 is a FlowsHttpError`(): Unit = runBlocking {
+        answer = HttpPostResult.Response(404, emptyMap())
+        assertEquals(404, assertIs<FlowsHttpError>(client().rename("w", "Early").exceptionOrNull()).status)
+        answer = HttpPostResult.Response(422, emptyMap())
+        assertEquals(422, assertIs<FlowsHttpError>(client().rename("w", "").exceptionOrNull()).status)
+    }
 }

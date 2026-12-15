@@ -23,6 +23,7 @@ fun AutomationsRoute(
         onAlarmTapped = viewModel::onAlarmTapped,
         onEditorTime = viewModel::onEditorTime,
         onEditorDayToggled = viewModel::onEditorDayToggled,
+        onEditorName = viewModel::onEditorName,
         onEditorDismissed = viewModel::onEditorDismissed,
         onEditorSave = viewModel::onEditorSave,
         windowInsets = windowInsets,

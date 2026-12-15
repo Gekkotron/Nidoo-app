@@ -45,6 +45,15 @@ class DemoFlowsClientTest {
     }
 
     @Test
+    fun `rename republishes the flow under its trimmed name and refuses a blank one`() = runTest {
+        assertTrue(client.rename("heat", "  Warm up ").isSuccess)
+        assertEquals(FlowDto("heat", "Warm up", enabled = true, labels = listOf("winter")), publishedFlow("heat"))
+        published.clear()
+        assertEquals(422, assertIs<FlowsHttpError>(client.rename("heat", "   ").exceptionOrNull()).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test
     fun `setLabels sorts - de-duplicates and refuses a label the catalog lacks`() = runTest {
         assertTrue(client.setLabels("heat", listOf("winter", "holidays", "winter")).isSuccess)
         assertEquals(listOf("holidays", "winter"), publishedFlow("heat").labels)

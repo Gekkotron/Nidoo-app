@@ -11,6 +11,7 @@ import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowDto
 import com.gekkotron.nidoo.flows.FlowLabel
@@ -232,20 +233,38 @@ class AutomationsViewModel internal constructor(
         if (e == null || e.saving) e else e.copy(days = if (day in e.days) e.days - day else e.days + day, error = null)
     }
 
+    fun onEditorName(name: String) = editor.update { e ->
+        if (e == null || e.saving) e else e.copy(name = name, error = null)
+    }
+
     fun onEditorDismissed() = editor.update { null }
 
+    /**
+     * Re-times the alarm, then renames it when its name changed. The rename goes last so the typed name wins over the
+     * hub's rule that a default name ("Wake-up 07:00") follows the new time.
+     */
     fun onEditorSave() {
         val e = editor.value ?: return
         if (!e.canSave) return
         editor.value = e.copy(saving = true, error = null)
         viewModelScope.launch {
-            repo.setWakeUp(e.id, e.hour, e.minute, e.days.sorted()).fold(
-                onSuccess = { editor.update { cur -> if (cur?.id == e.id) null else cur } },
-                onFailure = { err ->
-                    val res = if (err is FlowsHttpError && err.status == 404) Res.string.wake_up_hub_outdated else Res.string.wake_up_save_failed
-                    editor.update { cur -> if (cur?.id == e.id) cur.copy(saving = false, error = res) else cur }
-                },
-            )
+            val retimed = repo.setWakeUp(e.id, e.hour, e.minute, e.days.sorted())
+            val newName = e.renameTo
+            val error = when {
+                retimed.isFailure ->
+                    if (retimed.exceptionOrNull()!!.isHubTooOld()) Res.string.wake_up_hub_outdated else Res.string.wake_up_save_failed
+                newName != null -> repo.rename(e.id, newName).exceptionOrNull()?.let { err ->
+                    if (err.isHubTooOld()) Res.string.wake_up_rename_hub_outdated else Res.string.wake_up_save_failed
+                }
+                else -> null
+            }
+            editor.update { cur ->
+                when {
+                    cur?.id != e.id -> cur
+                    error == null -> null
+                    else -> cur.copy(saving = false, error = error)
+                }
+            }
         }
     }
 
@@ -348,5 +367,5 @@ private fun LabelSwitchUi.disabled(): LabelSwitchUi = when (this) {
     is LabelSwitchUi.Standalone -> copy(enabled = false)
 }
 
-/** A hub older than labels answers their routes with 404. */
+/** A hub older than a route (labels, rooms, wake-up, renaming) answers it with 404. */
 private fun Throwable.isHubTooOld() = this is FlowsHttpError && status == 404

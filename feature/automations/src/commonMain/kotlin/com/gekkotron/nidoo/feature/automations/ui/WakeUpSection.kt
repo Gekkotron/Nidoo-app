@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
@@ -30,7 +31,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,6 +56,8 @@ import com.gekkotron.nidoo.feature.automations.resources.Res
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_body
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_title
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_every_day
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_name
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_name_required
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_pick_a_day
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_unreadable
@@ -136,6 +143,7 @@ internal fun AlarmEditorSheet(
     onDayToggled: (Int) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    onName: (String) -> Unit,
 ) {
     val locale = currentFormatLocale()
     val is24Hour = is24HourClock()
@@ -158,7 +166,28 @@ internal fun AlarmEditorSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(editor.name, style = NidooTheme.type.cardName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // The field owns its text: editor.name comes back through the VM's async combine,
+            // and feeding that lagging value into the field drops keystrokes and moves the cursor.
+            var name by rememberSaveable(editor.id) { mutableStateOf(editor.name) }
+            val blank = name.isBlank()
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    onName(it)
+                },
+                label = { Text(stringResource(Res.string.wake_up_name)) },
+                supportingText = if (blank) {
+                    { Text(stringResource(Res.string.wake_up_name_required)) }
+                } else {
+                    null
+                },
+                isError = blank,
+                enabled = !editor.saving,
+                singleLine = true,
+                textStyle = NidooTheme.type.cardName,
+                modifier = Modifier.fillMaxWidth().testTag("alarm_name"),
+            )
             Spacer(Modifier.height(16.dp))
             TimePicker(picker)
             Spacer(Modifier.height(16.dp))

@@ -116,3 +116,19 @@ wants flows and wake-ups to share one tab.
 
 Hub first (endpoint, tests, redeploy on the GEEKOM by the owner), then the
 app. The app works against an old hub for everything except Save.
+
+## Addendum 2026-12-15: rename from the app (T-631)
+
+Renaming an alarm, a non-goal above, is now in scope. The app never rebuilds the
+flow, so the hub gains a route the app can call:
+
+- **Hub (`Nidoo` repo, its own card):** `POST /api/v1/flows/{id}/name`, body
+  `{"name":"Gym days"}`. Trims the name and changes nothing else. Answers `200`
+  with the flow, `404` for an unknown flow, `422` for a blank or overlong name.
+  It works for any flow, not just alarms.
+- **App:** the edit sheet's title is a name field. Save re-times first, then
+  renames when the trimmed name changed. Going last, the typed name wins over the
+  hub's rule that a default name (« Wake-up 07:00 ») follows the new time. A
+  blank name disables Save. If the hub answers the rename with `404`, the sheet
+  says the hub needs an update to rename alarms, and the new time is kept. The
+  demo house renames the same way.
