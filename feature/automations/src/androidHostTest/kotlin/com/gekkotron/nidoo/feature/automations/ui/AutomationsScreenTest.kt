@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gekkotron.nidoo.designsystem.NidooBackground
@@ -244,6 +245,18 @@ class AutomationsScreenTest {
         show(state(section = RoutineSection.WakeUp, alarms = alarms, editor = editor))
         compose.onNodeWithTag("alarm_name").assertTextContains("Weekdays").performTextReplacement("Gym")
         assertEquals(listOf("Gym"), names)
+    }
+
+    @Test
+    fun `typing keeps every keystroke while the editor state lags behind`() {
+        // The editor below never updates, like a VM state that has not caught up yet.
+        val editor = AlarmEditor("w1", "", 7, 5, setOf(1), originalName = "Weekdays")
+        show(state(section = RoutineSection.WakeUp, alarms = alarms, editor = editor))
+        val field = compose.onNodeWithTag("alarm_name")
+        field.performTextInput("Gym")
+        field.performTextInput(" days")
+        field.assertTextContains("Gym days")
+        assertEquals(listOf("Gym", "Gym days"), names)
     }
 
     @Test

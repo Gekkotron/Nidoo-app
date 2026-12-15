@@ -31,7 +31,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -162,10 +166,16 @@ internal fun AlarmEditorSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val blank = editor.name.isBlank()
+            // The field owns its text: editor.name comes back through the VM's async combine,
+            // and feeding that lagging value into the field drops keystrokes and moves the cursor.
+            var name by rememberSaveable(editor.id) { mutableStateOf(editor.name) }
+            val blank = name.isBlank()
             OutlinedTextField(
-                value = editor.name,
-                onValueChange = onName,
+                value = name,
+                onValueChange = {
+                    name = it
+                    onName(it)
+                },
                 label = { Text(stringResource(Res.string.wake_up_name)) },
                 supportingText = if (blank) {
                     { Text(stringResource(Res.string.wake_up_name_required)) }
