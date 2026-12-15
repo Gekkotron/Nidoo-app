@@ -4,6 +4,7 @@ import com.gekkotron.nidoo.designsystem.icons.RoomIcon
 import com.gekkotron.nidoo.flows.LabelAction
 import com.gekkotron.nidoo.flows.SkippedFlow
 import com.gekkotron.nidoo.flows.WakeUpTime
+import com.gekkotron.nidoo.flows.isFlowNameTooLong
 import com.gekkotron.nidoo.model.UNASSIGNED_AREA
 import org.jetbrains.compose.resources.StringResource
 
@@ -135,7 +136,10 @@ data class AlarmEditor(
     val error: StringResource? = null,
     val originalName: String = name,
 ) {
-    val canSave get() = days.isNotEmpty() && name.isNotBlank() && !saving
+    /** The hub refuses a name over FLOW_NAME_MAX_LENGTH characters, so Save waits for a shorter one. */
+    val nameTooLong get() = isFlowNameTooLong(name)
+
+    val canSave get() = days.isNotEmpty() && name.isNotBlank() && !nameTooLong && !saving
 
     /** The trimmed name to send, or null when it is the one the alarm already has. */
     val renameTo get() = name.trim().takeIf { it != originalName }

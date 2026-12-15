@@ -9,8 +9,10 @@ import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
+import com.gekkotron.nidoo.flows.FLOW_NAME_MAX_LENGTH
 import com.gekkotron.nidoo.flows.FlowsClient
 import com.gekkotron.nidoo.flows.FlowsHttpError
 import com.gekkotron.nidoo.flows.FlowsRepository
@@ -486,9 +488,40 @@ class AutomationsViewModelTest {
         assertEquals(Res.string.wake_up_rename_hub_outdated, e.error)
         assertEquals("Gym", e.name)
         assertFalse(e.saving)
+    }
+
+    @Test
+    fun `a rename refused after a saved retime says the time is saved but not the name`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("Gym")
         client.renameResult = Result.failure(FlowsHttpError(422))
         vm.onEditorSave()
-        assertEquals(Res.string.wake_up_save_failed, vm.state.value.editor!!.error)
+        val e = vm.state.value.editor!!
+        assertEquals(1, client.wakeUps.size)
+        assertEquals(Res.string.wake_up_rename_failed, e.error)
+        assertEquals("Gym", e.name)
+        assertFalse(e.saving)
+        client.renameResult = Result.failure(RuntimeException("offline"))
+        vm.onEditorSave()
+        assertEquals(Res.string.wake_up_rename_failed, vm.state.value.editor!!.error)
+    }
+
+    @Test
+    fun `an overlong name disables save`() = runTest(dispatcher) {
+        val (vm, repo) = vm()
+        repo.alarm("w", "Weekdays")
+        vm.onAlarmTapped("w")
+        vm.onEditorName("a".repeat(FLOW_NAME_MAX_LENGTH))
+        assertTrue(vm.state.value.editor!!.canSave)
+        assertFalse(vm.state.value.editor!!.nameTooLong)
+        vm.onEditorName("a".repeat(FLOW_NAME_MAX_LENGTH + 1))
+        assertTrue(vm.state.value.editor!!.nameTooLong)
+        assertFalse(vm.state.value.editor!!.canSave)
+        vm.onEditorSave()
+        assertTrue(client.wakeUps.isEmpty())
+        assertTrue(client.renames.isEmpty())
     }
 
     @Test

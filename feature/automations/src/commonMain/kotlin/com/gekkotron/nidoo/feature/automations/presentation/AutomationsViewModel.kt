@@ -11,6 +11,7 @@ import com.gekkotron.nidoo.feature.automations.resources.labels_switch_failed
 import com.gekkotron.nidoo.feature.automations.resources.rooms_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.rooms_move_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_hub_outdated
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_failed
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_rename_hub_outdated
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save_failed
 import com.gekkotron.nidoo.flows.FlowDto
@@ -254,7 +255,8 @@ class AutomationsViewModel internal constructor(
                 retimed.isFailure ->
                     if (retimed.exceptionOrNull()!!.isHubTooOld()) Res.string.wake_up_hub_outdated else Res.string.wake_up_save_failed
                 newName != null -> repo.rename(e.id, newName).exceptionOrNull()?.let { err ->
-                    if (err.isHubTooOld()) Res.string.wake_up_rename_hub_outdated else Res.string.wake_up_save_failed
+                    // The new time is already saved: say only the name failed.
+                    if (err.isHubTooOld()) Res.string.wake_up_rename_hub_outdated else Res.string.wake_up_rename_failed
                 }
                 else -> null
             }

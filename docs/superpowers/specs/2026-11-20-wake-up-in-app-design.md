@@ -132,3 +132,13 @@ flow, so the hub gains a route the app can call:
   blank name disables Save. If the hub answers the rename with `404`, the sheet
   says the hub needs an update to rename alarms, and the new time is kept. The
   demo house renames the same way.
+
+### Follow-up 2026-12-15: the name's length (T-696)
+
+- **Overlong means more than 60 characters**, counted in code points after the
+  trim, the hub's cap on ambiance names. The hub's rename route must use the
+  same rule. The app's constant is `FLOW_NAME_MAX_LENGTH` in `core/flows`.
+- **App:** an overlong name disables Save, and the field says « At most 60
+  characters ». The demo house refuses it with `422`, like the hub.
+- **A failed rename after a saved re-time** (any error but `404`) says the time
+  is saved but the name could not be changed, not « Could not save the alarm ».

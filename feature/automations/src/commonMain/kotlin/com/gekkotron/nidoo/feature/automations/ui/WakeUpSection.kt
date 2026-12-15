@@ -58,10 +58,13 @@ import com.gekkotron.nidoo.feature.automations.resources.wake_up_empty_title
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_every_day
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_name
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_name_required
+import com.gekkotron.nidoo.feature.automations.resources.wake_up_name_too_long
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_pick_a_day
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_save
 import com.gekkotron.nidoo.feature.automations.resources.wake_up_unreadable
+import com.gekkotron.nidoo.flows.FLOW_NAME_MAX_LENGTH
 import com.gekkotron.nidoo.flows.WakeUpTime
+import com.gekkotron.nidoo.flows.isFlowNameTooLong
 import com.gekkotron.nidoo.format.firstDayOfWeek
 import com.gekkotron.nidoo.format.shortWeekdayName
 import org.jetbrains.compose.resources.stringResource
@@ -169,7 +172,11 @@ internal fun AlarmEditorSheet(
             // The field owns its text: editor.name comes back through the VM's async combine,
             // and feeding that lagging value into the field drops keystrokes and moves the cursor.
             var name by rememberSaveable(editor.id) { mutableStateOf(editor.name) }
-            val blank = name.isBlank()
+            val nameProblem = when {
+                name.isBlank() -> stringResource(Res.string.wake_up_name_required)
+                isFlowNameTooLong(name) -> stringResource(Res.string.wake_up_name_too_long, FLOW_NAME_MAX_LENGTH)
+                else -> null
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = {
@@ -177,12 +184,8 @@ internal fun AlarmEditorSheet(
                     onName(it)
                 },
                 label = { Text(stringResource(Res.string.wake_up_name)) },
-                supportingText = if (blank) {
-                    { Text(stringResource(Res.string.wake_up_name_required)) }
-                } else {
-                    null
-                },
-                isError = blank,
+                supportingText = nameProblem?.let { { Text(it) } },
+                isError = nameProblem != null,
                 enabled = !editor.saving,
                 singleLine = true,
                 textStyle = NidooTheme.type.cardName,

@@ -34,10 +34,10 @@ class DemoFlowsClient(
         publish(flow(id).copy(enabled = enabled))
     }
 
-    /** Like the hub: the name is trimmed, and a blank one is refused. */
+    /** Like the hub: the name is trimmed, and a blank or overlong one is refused. */
     override suspend fun rename(id: String, name: String): Result<Unit> = runCatching {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) throw FlowsHttpError(422)
+        if (trimmed.isEmpty() || isFlowNameTooLong(trimmed)) throw FlowsHttpError(422)
         publish(flow(id).copy(name = trimmed))
     }
 
