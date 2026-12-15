@@ -526,6 +526,55 @@ class HeadlessEntitiesTest {
         assertEquals(listOf(Command.TurnOn(brightness = 40), Command.TurnOff), live.sent)
     }
 
+    private val ledTopic = "homeassistant/light/led/config"
+    private val ledConfig =
+        """{"schema":"json","command_topic":"led/set","state_topic":"led","unique_id":"led","name":"Strip","brightness":true,""" +
+            """"supported_color_modes":["xy"],"effect":true,"effect_list":["solid","breathe"]}"""
+
+    /** A light whose config the broker replays at once; its `nidoo/ui/led` override, if any, lands [overrideAfter] later. */
+    private fun TestScope.ledHarness(cache: MemoryCache = MemoryCache(), override: String? = null, overrideAfter: Long = 300) =
+        harness(cache = cache, connect = { t ->
+            t.fake.retain(ledTopic, ledConfig)
+            t.fake.setLink(LinkState.Connected(TransportMode.GATEWAY))
+            // Its own retained topic: the broker does not promise to replay it before the config.
+            if (override != null) backgroundScope.launch {
+                delay(overrideAfter)
+                t.fake.deliver("nidoo/ui/led", override, retain = true)
+            }
+        })
+
+    /** Sends a bare on to the light; returns the payload published to it and when the publish was claimed. */
+    private suspend fun TestScope.tapLed(h: Harness): Pair<String, Long> {
+        var claimedAt = -1L
+        h.entities.send("led", Command.TurnOn(), tap) { claimedAt = testScheduler.currentTime }
+        return h.transports.single().fake.publishedStrings().single { it.first == "led/set" }.second to claimedAt
+    }
+
+    @Test
+    fun a_cold_tap_waits_for_the_lights_saved_effect_that_lands_after_its_config() = runTest {
+        val h = ledHarness(override = """{"lightOnEffect":"solid"}""")
+        val (payload, claimedAt) = tapLed(h)
+        assertTrue(payload, """"effect":"solid"""" in payload)
+        assertTrue("claimed at $claimedAt ms", claimedAt in 300..1_000)
+    }
+
+    @Test
+    fun a_cold_tap_on_a_light_with_nothing_saved_still_goes_out_as_a_bare_on_within_a_second() = runTest {
+        val h = ledHarness()
+        val (payload, claimedAt) = tapLed(h)
+        assertTrue(payload, "effect" !in payload && "brightness" !in payload)
+        assertTrue("claimed at $claimedAt ms", claimedAt in 0..1_000)
+    }
+
+    @Test
+    fun a_tap_on_a_cached_light_with_nothing_saved_publishes_at_once() = runTest {
+        // The cache already says what the light keeps saved (nothing): no reason to wait for the broker's replay.
+        val h = ledHarness(cache = MemoryCache(mapOf(ledTopic to ledConfig)))
+        val (payload, claimedAt) = tapLed(h)
+        assertTrue(payload, "effect" !in payload)
+        assertTrue("claimed at $claimedAt ms", claimedAt < 200)
+    }
+
     @Test
     fun turning_a_switch_on_ignores_light_presets() = runTest {
         val live = FakeLiveSource(entity(switchId).copy(ui = UiOverride(lightOnEffect = "solid")))
